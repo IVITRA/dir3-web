@@ -8,6 +8,7 @@ const productLinks = [
   { href: "/learn", label: "الدروس" },
   { href: "/rescue", label: "أنقذني" },
   { href: "/alerts", label: "التحذيرات" },
+  { href: "/guard", label: "حماية الشاشة" },
 ];
 
 const moreLinks = [
