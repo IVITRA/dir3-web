@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, Database, EyeOff, Lock, Server, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Database,
+  EyeOff,
+  Lock,
+  Monitor,
+  Server,
+  ShieldCheck,
+} from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = {
@@ -28,7 +36,12 @@ const sections = [
   {
     icon: Lock,
     title: "لا أسرار في المتصفح",
-    body: "أي مفاتيح لمصادر التهديد تبقى في بيئة الخادم (Vercel أو Cloudflare Workers secrets). لا نضع مفاتيح أو بيانات حساسة في كود الواجهة.",
+    body: "أي مفاتيح لمصادر التهديد أو Gemini تبقى في بيئة الخادم (Vercel أو Cloudflare Workers secrets). لا نضع مفاتيح أو بيانات حساسة في كود الواجهة.",
+  },
+  {
+    icon: Monitor,
+    title: "حماية الشاشة اختيارية",
+    body: "لا تبدأ مشاركة الشاشة إلا بموافقتك. تُقرأ اللقطات محليًا في متصفحك، ولا تُرسل إلا اللقطات المشتبه بها إلى Gemini (Google) لتحليل السياق. لا نحفظ اللقطات على خادم دِرع، وسجل الجلسة يبقى في ذاكرة المتصفح حتى الإيقاف.",
   },
 ];
 
@@ -70,6 +83,12 @@ export default function PrivacyPage() {
             </li>
             <li className="flex gap-2">
               <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
+              عند تفعيل «حماية الشاشة»، تُرسل اللقطات المشتبه بها فقط إلى Gemini
+              (Google) لتحليل السياق. تخضع معالجة Google لسياساتها، ولا نحتفظ
+              نحن باللقطات.
+            </li>
+            <li className="flex gap-2">
+              <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
               لا نستخدم ملفات تعريف ارتباط إعلانية أو أدوات تتبع تسويقي في هذه
               النسخة.
             </li>
@@ -87,6 +106,10 @@ export default function PrivacyPage() {
           </h2>
           <ul className="mt-3 space-y-2 text-sm leading-7 text-amber-900/90">
             <li>• لا تفحص روابط تحتوي رموز دخول أو بيانات شخصية أو مالية.</li>
+            <li>
+              • لا تشارك شاشة تعرض كلمات مرور أو رموز تحقق أو بيانات مالية. أوقف
+              المشاركة فورًا عند ظهورها.
+            </li>
             <li>
               • الفحص استرشادي ولا يضمن الأمان بنسبة 100%. قد تكون بعض الروابط
               الخبيثة غير معروفة بعد لدى المصادر.
