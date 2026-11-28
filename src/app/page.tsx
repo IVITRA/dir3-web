@@ -39,7 +39,7 @@ const features = [
   {
     icon: ScanLine,
     title: "فحص الروابط والرسائل",
-    text: "تحليل بنية الرابط، انتحال العلامات، النطاقات المشابهة، ومصادر تهديد عامة — في نتيجة واحدة مفهومة.",
+    text: "فحص حي للنطاق والصفحة والشهادة والنماذج، مع كشف النطاقات المدسوسة والتمويه ومصادر التهديد — في نتيجة واحدة مفهومة.",
   },
   {
     icon: QrCode,
@@ -128,7 +128,7 @@ export default function HomePage() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                لا نفتح الرابط
+                فحص حي دون فتحه عندك
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
@@ -142,9 +142,9 @@ export default function HomePage() {
             <div className="absolute -inset-3 rounded-[2rem] bg-gradient-to-br from-brand-200/50 via-white to-orange-200/40 blur-xl" aria-hidden="true" />
             <div className="relative rounded-3xl border border-slate-200 bg-white p-5 shadow-xl shadow-slate-900/5 sm:p-6">
               <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1.5 text-xs font-bold text-red-800 ring-1 ring-inset ring-red-200">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  مشبوه · 73/100
+                  خطر مرتفع · 85/100
                 </span>
                 <span className="text-[10px] font-semibold tracking-widest text-slate-400">
                   نتيجة تجريبية
@@ -161,16 +161,16 @@ export default function HomePage() {
               <p className="mt-4 text-sm font-bold text-ink">توقّف قبل فتح الرابط.</p>
               <ul className="mt-3 space-y-2.5">
                 <li className="flex gap-2 text-xs leading-6 text-slate-600">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                  النطاق الحقيقي هو <span dir="ltr" className="font-mono">verify-login.xyz</span> وليس stc.
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                  النطاق الحقيقي هو <span dir="ltr" className="font-mono">verify-login.xyz</span> وليس stc.com.sa.
                 </li>
                 <li className="flex gap-2 text-xs leading-6 text-slate-600">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                  امتداد .xyz شائع في حملات التصيّد.
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                  اسم المضيف يحتوي نطاق stc.com.sa مدسوسًا قبل النطاق الحقيقي.
                 </li>
                 <li className="flex gap-2 text-xs leading-6 text-slate-600">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                  الرابط يطلب تسجيل دخول لحساب.
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                  النطاق لا يُحل عبر DNS، والمسار يوحي بحساب أو تسجيل دخول.
                 </li>
               </ul>
 
@@ -182,7 +182,7 @@ export default function HomePage() {
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                <span className="text-[10px] text-slate-400">تحليل بنية · دليل نطاقات · مصادر تهديد</span>
+                <span className="text-[10px] text-slate-400">فحص حي · نطاق مدسوس · مصادر تهديد</span>
                 <Link
                   href="/scan"
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"

@@ -1,164 +1,123 @@
-import { getDomain } from "tldts";
 import {
-  brandTokens,
-  officialDomainSet,
-  officialDomains,
-} from "./official-domains";
-import { checkSafeBrowsing, checkUrlhaus, type ProviderOptions } from "./providers";
+  analyzeUnicodeHost,
+  findEmbeddedDomainInPath,
+  findNestedDomain,
+  isLikelyCredentialPath,
+  isPrivateHost,
+  normalizeInput,
+  type NormalizedInput,
+} from "./net";
+import { collectLiveEvidence, type LiveEvidence } from "./live";
+import { ScanInputError } from "./errors";
+import type { ProviderOptions } from "./providers";
 import type {
+  BrandMatch,
   Confidence,
+  RiskCategory,
+  RiskCategoryKey,
+  ScanDetails,
   ScanReason,
   ScanResponse,
   ScanSource,
+  SignalSeverity,
+  TrustBreakdown,
   Verdict,
 } from "./types";
 
-const SUSPICIOUS_TLDS = new Set([
-  "xyz",
-  "top",
-  "click",
-  "zip",
-  "mov",
-  "cam",
-  "rest",
-  "buzz",
-  "icu",
-  "cyou",
-  "sbs",
-  "lol",
-]);
+export { ScanInputError } from "./errors";
 
-const SHORTENERS = new Set([
-  "bit.ly",
-  "t.co",
-  "tinyurl.com",
-  "goo.gl",
-  "rebrand.ly",
-  "cutt.ly",
-  "shorturl.at",
-  "is.gd",
-  "ow.ly",
-  "buff.ly",
-  "rb.gy",
-  "s.id",
-]);
+const CATEGORY_MAX: Record<RiskCategoryKey, number> = {
+  threat: 100,
+  identity: 65,
+  infrastructure: 55,
+  content: 75,
+  transport: 30,
+  combo: 60,
+};
 
-const SUSPICIOUS_KEYWORDS = [
-  "login",
-  "signin",
-  "verify",
-  "verification",
-  "secure",
-  "account",
-  "update",
-  "wallet",
-  "payment",
-  "invoice",
-  "support",
-  "otp",
-  "password",
-  "bank",
-  "auth",
-  "confirm",
-  "unlock",
-  "bonus",
-  "prize",
-  "gift",
-  "delivery",
-  "shipment",
-  "tracking",
+const CATEGORY_LABELS: Record<RiskCategoryKey, string> = {
+  threat: "استخبارات التهديد",
+  identity: "الهوية والانتحال",
+  infrastructure: "البنية التحتية",
+  content: "المحتوى والنماذج",
+  transport: "النقل والترويسات",
+  combo: "تقاطع الإشارات",
+};
+
+const SCORED_CATEGORIES: RiskCategoryKey[] = [
+  "threat",
+  "identity",
+  "infrastructure",
+  "content",
+  "transport",
 ];
 
-export class ScanInputError extends Error {
-  code: string;
+class Collector {
+  signals: ScanReason[] = [];
+  points: Record<RiskCategoryKey, number> = {
+    threat: 0,
+    identity: 0,
+    infrastructure: 0,
+    content: 0,
+    transport: 0,
+    combo: 0,
+  };
 
-  constructor(code: string, message: string) {
-    super(message);
-    this.name = "ScanInputError";
-    this.code = code;
-  }
-}
+  add(
+    code: string,
+    category: RiskCategoryKey,
+    severity: SignalSeverity,
+    weight: number,
+    text: string,
+  ): void {
+    if (weight <= 0) return;
+    if (this.signals.some((signal) => signal.code === code)) return;
 
-function isPrivateHost(host: string): boolean {
-  const value = host.replace(/^\[|\]$/g, "").toLowerCase();
-
-  if (value === "localhost" || value.endsWith(".localhost")) return true;
-  if (value === "0.0.0.0" || value === "::1") return true;
-  if (value.endsWith(".local") || value.endsWith(".internal")) return true;
-  if (value.startsWith("metadata.")) return true;
-
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) {
-    const [a, b] = value.split(".").map(Number);
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
+    this.signals.push({ code, category, severity, weight, text });
+    this.points[category] += weight;
   }
 
-  if (value.includes(":")) {
-    if (
-      value.startsWith("fc") ||
-      value.startsWith("fd") ||
-      value.startsWith("fe80")
-    ) {
-      return true;
+  baseScore(): number {
+    let total = 0;
+
+    for (const key of SCORED_CATEGORIES) {
+      total += Math.min(this.points[key], CATEGORY_MAX[key]);
     }
+
+    total += Math.min(this.points.combo, CATEGORY_MAX.combo);
+    return Math.round(total);
   }
 
-  return false;
+  breakdown(): RiskCategory[] {
+    return (Object.keys(CATEGORY_MAX) as RiskCategoryKey[]).map((key) => ({
+      key,
+      label: CATEGORY_LABELS[key],
+      points: Math.min(this.points[key], CATEGORY_MAX[key]),
+      max: CATEGORY_MAX[key],
+    }));
+  }
 }
 
-function isIpLiteral(host: string): boolean {
-  const value = host.replace(/^\[|\]$/g, "");
-  return /^\d{1,3}(\.\d{1,3}){3}$/.test(value) || value.includes(":");
+function daysSince(value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return undefined;
+  return Math.max(0, Math.floor((Date.now() - time) / 86_400_000));
 }
 
-function normalizeInput(raw: string) {
-  const trimmed = raw.trim();
+function daysUntil(value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return undefined;
+  return Math.floor((time - Date.now()) / 86_400_000);
+}
 
-  if (!trimmed) {
-    throw new ScanInputError("empty", "أدخل رابطًا أولًا.");
-  }
-
-  if (trimmed.length > 4096) {
-    throw new ScanInputError("too_long", "الرابط طويل جدًا.");
-  }
-
-  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)
-    ? trimmed
-    : `https://${trimmed}`;
-
-  let url: URL;
-  try {
-    url = new URL(candidate);
-  } catch {
-    throw new ScanInputError("invalid_url", "الرابط غير صالح. تأكد من كتابته بشكل صحيح.");
-  }
-
-  if (!["http:", "https:"].includes(url.protocol)) {
-    throw new ScanInputError("bad_scheme", "ندعم روابط http وhttps فقط.");
-  }
-
-  if (!url.hostname) {
-    throw new ScanInputError("invalid_url", "الرابط لا يحتوي على نطاق صالح.");
-  }
-
-  const host = url.hostname.toLowerCase().replace(/\.$/, "");
-
-  if (isPrivateHost(host)) {
-    throw new ScanInputError(
-      "private_host",
-      "لا نفحص العناوين المحلية أو الخاصة لأسباب أمنية.",
-    );
-  }
-
-  url.hash = "";
-
-  const normalized = url.toString();
-  const domain = getDomain(host) ?? host;
-
-  return { url, normalized, host, domain };
+function formatAge(days: number): string {
+  if (days < 1) return "أقل من يوم";
+  if (days < 30) return `${days} يومًا`;
+  if (days < 365) return `${Math.round(days / 30)} شهرًا`;
+  const years = Math.floor(days / 365);
+  return `${years} سنة`;
 }
 
 async function sha256(value: string): Promise<string> {
@@ -172,285 +131,1592 @@ async function sha256(value: string): Promise<string> {
     .join("");
 }
 
-function buildActions(verdict: Verdict): string[] {
+interface EffectiveAge {
+  days?: number;
+  source: "rdap" | "archive" | "both" | "unknown";
+  reregistered: boolean;
+}
+
+function effectiveAge(evidence: LiveEvidence): EffectiveAge {
+  const rdapDays = daysSince(evidence.rdap?.createdAt);
+  const archiveDays = evidence.archive?.ageDays;
+
+  const source: EffectiveAge["source"] =
+    rdapDays !== undefined && archiveDays !== undefined
+      ? "both"
+      : rdapDays !== undefined
+        ? "rdap"
+        : archiveDays !== undefined
+          ? "archive"
+          : "unknown";
+
+  let reregistered = false;
+
+  if (evidence.rdap?.createdAt && evidence.archive?.firstSeen) {
+    const created = Date.parse(evidence.rdap.createdAt);
+    const archived = Date.parse(evidence.archive.firstSeen);
+
+    if (Number.isFinite(created) && Number.isFinite(archived)) {
+      const createdDays = daysSince(evidence.rdap.createdAt);
+      const gapDays = (created - archived) / 86_400_000;
+
+      reregistered =
+        createdDays !== undefined &&
+        createdDays < 3 * 365 &&
+        gapDays > 365;
+    }
+  }
+
+  return {
+    days: rdapDays ?? archiveDays,
+    source,
+    reregistered,
+  };
+}
+
+function brandSeverity(match: BrandMatch, hasCredentials: boolean): {
+  weight: number;
+  severity: SignalSeverity;
+  text: string;
+} | null {
+  if (match === "typosquat") {
+    return {
+      weight: 30,
+      severity: "high",
+      text: "اسم النطاق يشبه اسم الجهة التي تعرّف بها الصفحة مع اختلاف بسيط (تشابه بصري).",
+    };
+  }
+
+  if (match === "compound") {
+    return {
+      weight: hasCredentials ? 20 : 10,
+      severity: hasCredentials ? "high" : "medium",
+      text: "اسم الجهة التي تعرّف بها الصفحة مدسوس داخل نطاق أطول غير مطابق.",
+    };
+  }
+
+  if (match === "mismatch") {
+    return hasCredentials
+      ? {
+          weight: 24,
+          severity: "high",
+          text: "الصفحة تعرّف نفسها بجهة لا يطابق اسمها النطاق، ومعها نموذج بيانات حساس.",
+        }
+      : {
+          weight: 6,
+          severity: "low",
+          text: "اسم الجهة في الصفحة لا يطابق النطاق؛ قد يكون مجرد اسم تجاري مختلف.",
+        };
+  }
+
+  return null;
+}
+
+function collectUrlSignals(
+  input: NormalizedInput,
+  collector: Collector,
+): { nested?: string; unicode: ReturnType<typeof analyzeUnicodeHost> } {
+  const { url, host, domain, normalized } = input;
+
+  if (url.username || url.password) {
+    collector.add(
+      "userinfo",
+      "identity",
+      "high",
+      22,
+      "الرابط يحتوي على @ أو بيانات دخول قبل اسم النطاق، وهي حيلة لإخفاء الوجهة الحقيقية.",
+    );
+  }
+
+  const nested = findNestedDomain(host);
+  if (nested) {
+    collector.add(
+      "nested_domain",
+      "identity",
+      "critical",
+      42,
+      `اسم المضيف يحتوي على نطاق مسجّل آخر (${nested}) قبل النطاق الحقيقي ${domain}؛ هذا نمط انتحال شائع.`,
+    );
+  }
+
+  const embeddedInPath = findEmbeddedDomainInPath(url.pathname, domain);
+  if (embeddedInPath) {
+    collector.add(
+      "embedded_domain_path",
+      "identity",
+      "medium",
+      16,
+      `مسار الرابط يحتوي على نطاق آخر (${embeddedInPath}) بينما النطاق الحقيقي هو ${domain}.`,
+    );
+  }
+
+  const unicode = analyzeUnicodeHost(host);
+
+  if (unicode.bidiControl) {
+    collector.add(
+      "bidi_control",
+      "identity",
+      "critical",
+      32,
+      "اسم النطاق يحتوي على محارف تحكم باتجاه النص (RTL/LTR)، وهي طريقة لإخفاء الامتداد الحقيقي.",
+    );
+  }
+
+  if (unicode.mixedScript) {
+    collector.add(
+      "mixed_script",
+      "identity",
+      "high",
+      26,
+      "اسم النطاق يخلط أبجديات مختلفة داخل الكلمة نفسها، وهو أسلوب انتحال بصري (homograph).",
+    );
+  }
+
+  if (unicode.zeroWidth) {
+    collector.add(
+      "zero_width",
+      "identity",
+      "high",
+      18,
+      "اسم النطاق يحتوي على محارف غير مرئية بعرض صفري.",
+    );
+  }
+
+  if (url.port && !["", "80", "443", "8080", "8443"].includes(url.port)) {
+    collector.add(
+      "unusual_port",
+      "identity",
+      "medium",
+      10,
+      `الرابط يستخدم منفذًا غير معتاد (${url.port}) بعيدًا عن 80/443.`,
+    );
+  }
+
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) {
+    collector.add(
+      "ip_literal",
+      "identity",
+      "high",
+      26,
+      "الرابط يستخدم عنوان IP بدل اسم نطاق، وهو نادر في المواقع الرسمية.",
+    );
+  }
+
+  const labelCount = host.split(".").filter(Boolean).length;
+  if (labelCount >= 5) {
+    collector.add(
+      "many_subdomains",
+      "identity",
+      "low",
+      7,
+      "اسم المضيف يحتوي على عدد كبير من المستويات الفرعية.",
+    );
+  }
+
+  if ((domain.match(/-/g) ?? []).length >= 3) {
+    collector.add(
+      "many_hyphens",
+      "identity",
+      "low",
+      6,
+      "اسم النطاق يحتوي على شرطات كثيرة، وهو نمط شائع في نطاقات التصيّد.",
+    );
+  }
+
+  if (/\d/.test(domain)) {
+    collector.add(
+      "digits_in_domain",
+      "identity",
+      "low",
+      3,
+      "اسم النطاق يحتوي على أرقام.",
+    );
+  }
+
+  if (normalized.length > 250) {
+    collector.add(
+      "very_long_url",
+      "identity",
+      "low",
+      7,
+      "الرابط طويل جدًا، وقد يُستخدم لإخفاء الوجهة الحقيقية.",
+    );
+  } else if (normalized.length > 120) {
+    collector.add(
+      "long_url",
+      "identity",
+      "info",
+      3,
+      "الرابط أطول من المعتاد.",
+    );
+  }
+
+  if (isLikelyCredentialPath(url.pathname) && !nested) {
+    collector.add(
+      "credential_path",
+      "identity",
+      "low",
+      5,
+      "مسار الرابط يحتوي كلمات شائعة في صفحات تسجيل الدخول أو التحقق.",
+    );
+  }
+
+  return { nested: nested ?? undefined, unicode };
+}
+
+function collectInfrastructureSignals(
+  evidence: LiveEvidence,
+  collector: Collector,
+  hasCredentials: boolean,
+): EffectiveAge {
+  const age = effectiveAge(evidence);
+
+  if (evidence.dns?.nxdomain) {
+    collector.add(
+      "nxdomain",
+      "infrastructure",
+      "high",
+      28,
+      "النطاق لا يُحل عبر DNS حاليًا؛ قد يكون محذوفًا أو غير مسجّل بعد.",
+    );
+  } else if (evidence.dns && evidence.dns.ok && evidence.dns.addresses.length === 0) {
+    collector.add(
+      "no_address",
+      "infrastructure",
+      "medium",
+      14,
+      "لم نجد عنوان IP للنطاق عبر DNS.",
+    );
+  }
+
+  if (age.days !== undefined) {
+    if (age.days < 14) {
+      collector.add(
+        "domain_age_14",
+        "infrastructure",
+        "high",
+        40,
+        `عمر النطاق ${formatAge(age.days)} فقط، وهذا من أقوى مؤشرات المواقع المؤقتة.`,
+      );
+    } else if (age.days < 30) {
+      collector.add(
+        "domain_age_30",
+        "infrastructure",
+        "high",
+        35,
+        `عمر النطاق ${formatAge(age.days)} فقط.`,
+      );
+    } else if (age.days < 90) {
+      collector.add(
+        "domain_age_90",
+        "infrastructure",
+        "medium",
+        27,
+        `عمر النطاق ${formatAge(age.days)} فقط.`,
+      );
+    } else if (age.days < 180) {
+      collector.add(
+        "domain_age_180",
+        "infrastructure",
+        "medium",
+        20,
+        `عمر النطاق ${formatAge(age.days)} فقط.`,
+      );
+    } else if (age.days < 365) {
+      collector.add(
+        "domain_age_365",
+        "infrastructure",
+        "low",
+        12,
+        `عمر النطاق ${formatAge(age.days)}.`,
+      );
+    }
+  } else if (evidence.archive?.ok && !evidence.archive.firstSeen) {
+    collector.add(
+      "no_history",
+      "infrastructure",
+      "medium",
+      8,
+      "لا يوجد سجل أرشفة معروف للنطاق، وقد يكون جديدًا أو غير مستخدم سابقًا.",
+    );
+  }
+
+  if (age.reregistered && evidence.rdap?.createdAt) {
+    collector.add(
+      "reregistered",
+      "infrastructure",
+      "high",
+      16,
+      `سجل التسجيل الحالي أحدث بكثير من أول أرشفة للنطاق (${formatAge(age.days ?? 0)})؛ قد يكون النطاق أُعيد تسجيله بعد انتهاء ملكيته.`,
+    );
+  }
+
+  const expiresIn = daysUntil(evidence.rdap?.expiresAt);
+  if (expiresIn !== undefined && expiresIn < 0) {
+    collector.add(
+      "domain_expired",
+      "infrastructure",
+      "high",
+      30,
+      "تاريخ انتهاء تسجيل النطاق مضى بالفعل.",
+    );
+  } else if (expiresIn !== undefined && expiresIn <= 30) {
+    collector.add(
+      "domain_expiring",
+      "infrastructure",
+      "medium",
+      14,
+      `تسجيل النطاق ينتهي خلال ${expiresIn} يومًا.`,
+    );
+  }
+
+  const holdStatus = (evidence.rdap?.statuses ?? []).find((status) =>
+    /clienthold|serverhold|pendingdelete|redemptionperiod|pendingtransfer/i.test(
+      status,
+    ),
+  );
+
+  if (holdStatus) {
+    collector.add(
+      "domain_hold",
+      "infrastructure",
+      "high",
+      24,
+      `سجل النطاق في حالة تعليق أو حذف (${holdStatus}).`,
+    );
+  }
+
+  if (
+    hasCredentials &&
+    evidence.dns?.ok &&
+    !evidence.dns.mx.length &&
+    !evidence.dns.spf &&
+    !evidence.dns.dmarc
+  ) {
+    collector.add(
+      "no_mail_auth",
+      "infrastructure",
+      "low",
+      5,
+      "النطاق يطلب بيانات حساسة لكنه بلا سجلات بريد أو مصادقة بريد (SPF/DMARC).",
+    );
+  }
+
+  return age;
+}
+
+function collectTransportSignals(
+  evidence: LiveEvidence,
+  collector: Collector,
+): void {
+  const http = evidence.http;
+  const finalIsHttps = http?.ok
+    ? http.finalUrl.startsWith("https:")
+    : true;
+
+  if (http?.ok && !finalIsHttps) {
+    collector.add(
+      "no_https",
+      "transport",
+      "medium",
+      12,
+      "الصفحة النهائية تُقدَّم عبر HTTP غير مشفّر.",
+    );
+  }
+
+  if (http?.tlsError && !/فشل اتصال HTTPS/.test(http.tlsError)) {
+    collector.add(
+      "tls_error",
+      "transport",
+      "high",
+      35,
+      `فشل التحقق من شهادة TLS: ${http.tlsError.slice(0, 140)}`,
+    );
+  }
+
+  if (!http?.ok) return;
+
+  if (http.cookiesInsecure && http.cookiesInsecure > 0) {
+    collector.add(
+      "insecure_cookies",
+      "transport",
+      "medium",
+      Math.min(9, http.cookiesInsecure * 3),
+      `${http.cookiesInsecure} ملف تعريف ارتباط بلا خاصية Secure.`,
+    );
+  }
+
+  const grade = http.headerGrade;
+  if (grade === "F" || grade === "E" || grade === "D") {
+    collector.add(
+      "weak_headers",
+      "transport",
+      grade === "F" ? "medium" : "low",
+      grade === "F" ? 10 : grade === "E" ? 8 : 6,
+      `ترويسات الحماية ضعيفة (التقدير ${grade}).`,
+    );
+  } else if (grade === "C") {
+    collector.add(
+      "moderate_headers",
+      "transport",
+      "info",
+      2,
+      "ترويسات الحماية متوسطة (التقدير C).",
+    );
+  }
+}
+
+function collectContentSignals(
+  evidence: LiveEvidence,
+  collector: Collector,
+): { hasCredentials: boolean } {
+  const page = evidence.page;
+  if (!page) return { hasCredentials: false };
+
+  const crossOriginPassword = page.forms.filter(
+    (form) =>
+      form.password &&
+      (form.actionKind === "cross" ||
+        form.actionKind === "ip" ||
+        form.actionKind === "data" ||
+        form.actionKind === "javascript"),
+  );
+
+  if (crossOriginPassword.length > 0) {
+    const action = crossOriginPassword[0]?.action || "وجهة أخرى";
+    collector.add(
+      "cross_origin_password",
+      "content",
+      "critical",
+      55,
+      `نموذج كلمة المرور يرسل البيانات إلى وجهة مختلفة عن النطاق (${action.slice(0, 90)}).`,
+    );
+  } else if (page.passwordInputs > 0) {
+    collector.add(
+      "password_form",
+      "content",
+      "medium",
+      14,
+      "الصفحة تحتوي نموذج كلمة مرور.",
+    );
+  }
+
+  const insecurePassword = page.forms.filter(
+    (form) => form.password && form.insecure && form.actionKind === "same",
+  );
+
+  if (insecurePassword.length > 0) {
+    collector.add(
+      "insecure_password_form",
+      "transport",
+      "high",
+      16,
+      "نموذج كلمة المرور يُرسل عبر اتصال غير مشفّر.",
+    );
+  }
+
+  const crossOriginEmail = page.forms.filter(
+    (form) =>
+      !form.password &&
+      form.email &&
+      (form.actionKind === "cross" || form.actionKind === "ip"),
+  );
+
+  if (crossOriginEmail.length > 0) {
+    collector.add(
+      "cross_origin_email",
+      "content",
+      "medium",
+      14,
+      "نموذج البريد الإلكتروني يرسل البيانات إلى نطاق آخر.",
+    );
+  }
+
+  if (page.cardInputs > 0) {
+    collector.add(
+      "card_form",
+      "content",
+      "high",
+      30,
+      "الصفحة تطلب بيانات بطاقة دفع (رقم البطاقة أو CVV).",
+    );
+  }
+
+  if (page.seedInputs > 0) {
+    collector.add(
+      "seed_form",
+      "content",
+      "critical",
+      55,
+      "الصفحة تطلب عبارة استرداد محفظة أو مفتاحًا خاصًا؛ لا يوجد سبب مشروع لطلبها في موقع ويب.",
+    );
+  }
+
+  if (page.otpInputs > 0) {
+    collector.add(
+      "otp_form",
+      "content",
+      "medium",
+      12,
+      "الصفحة تطلب رمز تحقق (OTP) أو رمز أمان.",
+    );
+  }
+
+  if (page.hiddenIframes > 0) {
+    collector.add(
+      "hidden_iframe",
+      "content",
+      "medium",
+      15,
+      `${page.hiddenIframes} إطار مخفي (iframe) داخل الصفحة.`,
+    );
+  }
+
+  if (page.obfuscation.length > 0) {
+    const strong = page.obfuscation.some((label) =>
+      ["packer", "eval", "document.write", "base64-blob"].includes(label),
+    );
+
+    collector.add(
+      "obfuscated_js",
+      "content",
+      strong ? "high" : "medium",
+      strong ? 18 : 10,
+      `جافاسكربت داخل الصفحة يستخدم تشويشًا (${page.obfuscation.join("، ")}).`,
+    );
+  }
+
+  if (page.metaRefreshCrossDomain) {
+    collector.add(
+      "meta_refresh_cross",
+      "content",
+      "medium",
+      14,
+      "الصفحة تعيد التوجيه تلقائيًا إلى نطاق آخر عبر meta refresh.",
+    );
+  }
+
+  if (page.jsRedirectCrossDomain) {
+    collector.add(
+      "js_redirect_cross",
+      "content",
+      "medium",
+      14,
+      "الصفحة تعيد التوجيه عبر جافاسكربت إلى نطاق آخر.",
+    );
+  }
+
+  if (page.downloadLinks.length > 0) {
+    const hasCredentials =
+      page.passwordInputs > 0 || page.cardInputs > 0 || page.seedInputs > 0;
+
+    collector.add(
+      "download_links",
+      "content",
+      hasCredentials ? "high" : "low",
+      hasCredentials ? 22 : 10,
+      `الصفحة تعرض ${page.downloadLinks.length} ملفًا قابلًا للتنفيذ أو أرشيفًا للتنزيل.`,
+    );
+  }
+
+  if (page.parked) {
+    collector.add(
+      "parked",
+      "content",
+      "medium",
+      22,
+      "الصفحة تبدو نطاقًا معروضًا للبيع أو موقوفًا (parked).",
+    );
+  } else if (page.underConstruction) {
+    collector.add(
+      "under_construction",
+      "content",
+      "low",
+      5,
+      "الصفحة تبدو قيد الإنشاء.",
+    );
+  }
+
+  if (
+    page.canonicalDomain &&
+    evidence.http?.finalDomain &&
+    page.canonicalDomain !== evidence.http.finalDomain
+  ) {
+    collector.add(
+      "canonical_mismatch",
+      "content",
+      "medium",
+      10,
+      `الرابط الأساسي (canonical) يشير إلى نطاق آخر (${page.canonicalDomain}).`,
+    );
+  }
+
+  const hasCredentials =
+    page.passwordInputs > 0 ||
+    page.cardInputs > 0 ||
+    page.seedInputs > 0 ||
+    page.otpInputs > 0;
+
+  if (hasCredentials && !page.hasPrivacy && !page.hasAbout && !page.hasContact) {
+    collector.add(
+      "no_trust_pages",
+      "content",
+      "low",
+      7,
+      "الصفحة تطلب بيانات حساسة لكنها بلا صفحات تعريف أو خصوصية أو تواصل.",
+    );
+  }
+
+  const brand = brandSeverity(page.brandMatch, hasCredentials);
+  if (brand) {
+    collector.add(
+      "brand_mismatch",
+      "identity",
+      brand.severity,
+      brand.weight,
+      brand.text,
+    );
+  }
+
+  return { hasCredentials };
+}
+
+function collectCloakingSignals(
+  evidence: LiveEvidence,
+  collector: Collector,
+  hasCredentials: boolean,
+): void {
+  const cloaking = evidence.cloaking;
+  if (!cloaking) return;
+
+  if (cloaking.result === "different") {
+    if (cloaking.passwordChanged) {
+      collector.add(
+        "cloaking_password",
+        "content",
+        "critical",
+        34,
+        cloaking.detail ??
+          "الموقع يعرض نموذج كلمة مرور مختلفًا حسب هوية الزائر (cloaking).",
+      );
+    } else if (cloaking.botOnly) {
+      collector.add(
+        "cloaking_bot_only",
+        "content",
+        "high",
+        22,
+        "الموقع يمنع الزائر العادي ويسمح للزاحف فقط، وهو سلوك تمويه.",
+      );
+    } else if (cloaking.titleChanged) {
+      collector.add(
+        "cloaking_title",
+        "content",
+        "medium",
+        14,
+        "عنوان الصفحة يتغير حسب هوية الزائر (cloaking).",
+      );
+    } else {
+      collector.add(
+        "cloaking_content",
+        "content",
+        "medium",
+        16,
+        cloaking.detail ?? "المحتوى يختلف بشكل كبير حسب هوية الزائر.",
+      );
+    }
+  } else if (cloaking.result === "blocked" && hasCredentials) {
+    collector.add(
+      "cloaking_blocked",
+      "content",
+      "low",
+      8,
+      "الموقع يحجب زاحف Googlebot بينما يعرض نموذج بيانات للمستخدم.",
+    );
+  }
+}
+
+function collectCombos(
+  evidence: LiveEvidence,
+  collector: Collector,
+  context: {
+    nested?: string;
+    unicode: ReturnType<typeof analyzeUnicodeHost>;
+    age: EffectiveAge;
+    hasCredentials: boolean;
+    passwordForm: boolean;
+  },
+): void {
+  const cloakingDifferent = evidence.cloaking?.result === "different";
+  const page = evidence.page;
+
+  if (context.nested && context.hasCredentials) {
+    collector.add(
+      "combo_nested_credentials",
+      "combo",
+      "critical",
+      35,
+      "نطاق مسجّل مدسوس داخل اسم المضيف + نموذج بيانات حساس: انتحال مركّب.",
+    );
+  }
+
+  if (context.unicode.bidiControl && context.hasCredentials) {
+    collector.add(
+      "combo_bidi_credentials",
+      "combo",
+      "critical",
+      32,
+      "محارف تحكم باتجاه النص + نموذج بيانات حساس: إخفاء متعمّد للوجهة.",
+    );
+  }
+
+  if (context.unicode.mixedScript && context.hasCredentials) {
+    collector.add(
+      "combo_mixed_credentials",
+      "combo",
+      "high",
+      24,
+      "خلط أبجديات في النطاق + نموذج بيانات حساس: انتحال بصري.",
+    );
+  }
+
+  if (cloakingDifferent && context.hasCredentials) {
+    collector.add(
+      "combo_cloaking_credentials",
+      "combo",
+      "critical",
+      32,
+      "تمويه المحتوى حسب هوية الزائر + نموذج بيانات حساس.",
+    );
+  }
+
+  if (
+    page &&
+    ["mismatch", "typosquat", "compound"].includes(page.brandMatch) &&
+    context.passwordForm
+  ) {
+    collector.add(
+      "combo_brand_password",
+      "combo",
+      "high",
+      22,
+      "اسم جهة لا يطابق النطاق + نموذج كلمة مرور.",
+    );
+  }
+
+  if (
+    context.age.days !== undefined &&
+    context.age.days < 90 &&
+    context.hasCredentials
+  ) {
+    collector.add(
+      "combo_new_credentials",
+      "combo",
+      "high",
+      18,
+      "نطاق حديث جدًا + نموذج بيانات حساس.",
+    );
+  }
+
+  if (
+    evidence.ip?.hostingLike &&
+    context.age.days !== undefined &&
+    context.age.days < 180 &&
+    context.hasCredentials
+  ) {
+    collector.add(
+      "combo_hosting_new_credentials",
+      "combo",
+      "medium",
+      10,
+      "استضافة سحابية + نطاق حديث + نموذج بيانات.",
+    );
+  }
+
+  if (page?.parked && context.hasCredentials) {
+    collector.add(
+      "combo_parked_credentials",
+      "combo",
+      "high",
+      20,
+      "صفحة موقوفة/معروضة للبيع + نموذج بيانات.",
+    );
+  }
+}
+
+interface TrustResult extends TrustBreakdown {
+  applied: boolean;
+}
+
+function collectTrust(evidence: LiveEvidence, age: EffectiveAge): TrustResult {
+  const reasons: string[] = [];
+  let points = 0;
+
+  if (evidence.dns?.nxdomain) {
+    return { points: 0, reasons, applied: false };
+  }
+
+  const deduct = (value: number, reason: string) => {
+    points -= value;
+    reasons.push(reason);
+  };
+
+  if (age.days !== undefined) {
+    if (age.days >= 3650) {
+      deduct(12, `عمر النطاق يتجاوز 10 سنوات (${formatAge(age.days)}).`);
+    } else if (age.days >= 1825) {
+      deduct(8, `عمر النطاق يتجاوز 5 سنوات (${formatAge(age.days)}).`);
+    } else if (age.days >= 730) {
+      deduct(4, `عمر النطاق يتجاوز سنتين (${formatAge(age.days)}).`);
+    }
+  }
+
+  if (evidence.dns?.dnssec) {
+    deduct(3, "النطاق يدعم DNSSEC.");
+  }
+
+  if (evidence.dns?.spf && evidence.dns?.dmarc) {
+    deduct(4, "النطاق يطبّق SPF وDMARC للبريد.");
+  }
+
+  const certAge = daysSince(evidence.certs?.oldestAt);
+  if (evidence.certs?.ok && certAge !== undefined && certAge >= 730) {
+    deduct(3, `تاريخ شهادات TLS يمتد ${formatAge(certAge)}.`);
+  }
+
+  if (
+    evidence.http?.ok &&
+    evidence.http.tlsOk &&
+    ["A", "B"].includes(evidence.http.headerGrade)
+  ) {
+    deduct(3, `شهادة TLS سليمة وترويسات حماية بتقدير ${evidence.http.headerGrade}.`);
+  }
+
+  const google = evidence.threats.find(
+    (check) => check.source.name === "google_sb",
+  );
+  if (
+    google?.source.status === "clean" &&
+    age.days !== undefined &&
+    age.days >= 180
+  ) {
+    deduct(2, "Google Safe Browsing لا يعرف محتوى غير آمن على النطاق.");
+  }
+
+  const otx = evidence.threats.find((check) => check.source.name === "otx");
+  if (
+    otx?.source.status === "clean" &&
+    age.days !== undefined &&
+    age.days >= 180
+  ) {
+    deduct(1, "لا تقارير تهديد حديثة في OTX.");
+  }
+
+  const capped = Math.max(-20, points);
+
+  return {
+    points: capped,
+    reasons,
+    applied: capped < 0,
+  };
+}
+
+function criticalFloor(
+  evidence: LiveEvidence,
+  context: {
+    nested?: string;
+    unicode: ReturnType<typeof analyzeUnicodeHost>;
+    hasCredentials: boolean;
+    passwordForm: boolean;
+    threatMax: number;
+    signals: ScanReason[];
+  },
+): { floor: number; reason?: string } {
+  const page = evidence.page;
+
+  if (context.threatMax >= 75) {
+    return {
+      floor: 92,
+      reason: "مصدر تهديد موثوق يصنّف النطاق أو الرابط كخطر.",
+    };
+  }
+
+  if (
+    evidence.http?.tlsError &&
+    !/فشل اتصال HTTPS/.test(evidence.http.tlsError)
+  ) {
+    return {
+      floor: 40,
+      reason: "شهادة TLS غير سليمة أو فشل مصافحة آمن.",
+    };
+  }
+
+  if (page) {
+    const crossOriginPassword = page.forms.some(
+      (form) =>
+        form.password &&
+        (form.actionKind === "cross" ||
+          form.actionKind === "ip" ||
+          form.actionKind === "data" ||
+          form.actionKind === "javascript"),
+    );
+
+    if (crossOriginPassword) {
+      return {
+        floor: 85,
+        reason: "نموذج كلمة المرور يرسل البيانات خارج النطاق.",
+      };
+    }
+
+    if (page.seedInputs > 0) {
+      return {
+        floor: 88,
+        reason: "طلب عبارة استرداد المحفظة أو المفتاح الخاص.",
+      };
+    }
+
+    if (page.cardInputs > 0 && page.passwordInputs > 0) {
+      return {
+        floor: 78,
+        reason: "طلب بيانات بطاقة وكلمة مرور معًا.",
+      };
+    }
+
+    if (page.brandMatch === "mismatch" && context.hasCredentials) {
+      return {
+        floor: 78,
+        reason: "اسم جهة لا يطابق النطاق مع طلب بيانات حساسة.",
+      };
+    }
+
+    if (page.forms.some((form) => form.password && form.insecure)) {
+      return {
+        floor: 65,
+        reason: "نموذج كلمة مرور يُرسل عبر اتصال غير مشفّر.",
+      };
+    }
+  }
+
+  if (context.nested && context.passwordForm) {
+    return {
+      floor: 88,
+      reason: "نطاق مدسوس داخل اسم المضيف مع نموذج كلمة مرور.",
+    };
+  }
+
+  if (context.unicode.bidiControl && context.hasCredentials) {
+    return {
+      floor: 88,
+      reason: "محارف تحكم باتجاه النص مع نموذج بيانات.",
+    };
+  }
+
+  if (
+    evidence.cloaking?.result === "different" &&
+    evidence.cloaking.passwordChanged
+  ) {
+    return {
+      floor: 82,
+      reason: "تمويه نموذج كلمة المرور حسب هوية الزائر.",
+    };
+  }
+
+  const strongIdentity = context.signals.find((signal) =>
+    ["userinfo", "bidi_control", "mixed_script", "ip_literal"].includes(
+      signal.code,
+    ),
+  );
+
+  if (strongIdentity) {
+    return { floor: 40, reason: strongIdentity.text };
+  }
+
+  return { floor: 0 };
+}
+
+function buildActions(
+  verdict: Verdict,
+  evidence: LiveEvidence,
+  nested: string | undefined,
+  nestedDomain: string | undefined,
+  hasCredentials: boolean,
+): string[] {
+  const actions: string[] = [];
+
   if (verdict === "high_risk") {
-    return [
-      "لا تفتح الرابط ولا تدخل بياناتك.",
-      "إذا أدخلت بياناتك، غيّر كلمة المرور وفعّل التحقق بخطوتين الآن.",
-      "أبلغ عن الرابط للجهة الرسمية التي ينتحلها، ولا تعِد إرساله للآخرين.",
-    ];
+    actions.push("لا تفتح الرابط ولا تدخل أي بيانات.");
+    actions.push(
+      "إذا أدخلت بياناتك، غيّر كلمة المرور وفعّل التحقق بخطوتين فورًا، وراقب حسابك البنكي.",
+    );
+    actions.push(
+      "أبلغ الجهة الرسمية التي ينتحلها الموقع، ولا تعِد إرسال الرابط للآخرين.",
+    );
+  } else if (verdict === "suspicious") {
+    actions.push("لا تفتح الرابط قبل التحقق من الجهة عبر قناتها الرسمية.");
+    actions.push("افتح الموقع الرسمي بنفسك من تطبيق الجهة أو محرك البحث، لا من الرابط.");
+    actions.push("لا تشارك رمز التحقق أو بيانات البطاقة أو عبارة الاسترداد.");
+  } else if (verdict === "no_indicators") {
+    actions.push("تأكد أن النطاق هو النطاق الرسمي للجهة قبل إدخال أي بيانات.");
+    actions.push("افتح الموقع من تطبيق الجهة أو من رابط حفظته بنفسك.");
+    actions.push("فعّل التحقق بخطوتين لحساباتك المهمة.");
+  } else {
+    actions.push("لم نستطع التحقق بالكامل؛ لا تعتمد على النتيجة وحدها.");
+    actions.push("لا تفتح الرابط إذا وصل بطلب بيانات أو دفع أو رمز تحقق.");
+    actions.push("جرّب لاحقًا أو تواصل مع الجهة عبر قناتها الرسمية.");
   }
 
-  if (verdict === "suspicious") {
-    return [
-      "لا تفتح الرابط قبل التحقق من الجهة.",
-      "افتح الموقع الرسمي بنفسك، لا من الرابط.",
-      "لا تشارك رمز التحقق أو بيانات البطاقة.",
-    ];
+  const page = evidence.page;
+
+  if (page?.seedInputs) {
+    actions.unshift(
+      "لا تدخل عبارة الاسترداد أو المفتاح الخاص في أي موقع؛ لا جهة شرعية تطلبها.",
+    );
   }
 
-  if (verdict === "no_indicators") {
-    return [
-      "تأكد أن النطاق هو النطاق الرسمي للجهة.",
-      "لا تدخل بياناتك إلا إذا كنت متأكدًا من الوجهة.",
-      "فعّل التحقق بخطوتين لحسابك.",
-    ];
+  if (page?.cardInputs) {
+    actions.push("لا تدخل بيانات البطاقة؛ استخدم تطبيق البنك أو صفحته الرسمية.");
   }
 
-  return [
-    "لم نستطع التحقق بالكامل؛ لا تعتمد على النتيجة وحدها.",
-    "لا تفتح الرابط إذا وصل بطلب بيانات أو دفع.",
-    "جرّب لاحقًا أو تواصل مع الجهة عبر قناتها الرسمية.",
-  ];
+  if (page?.otpInputs) {
+    actions.push("لا تشارك رمز التحقق (OTP) مع أي شخص أو موقع.");
+  }
+
+  if (nested) {
+    actions.push(
+      `تذكّر: النطاق الحقيقي هو ${nestedDomain ?? evidence.input.domain}، وما قبله مجرد اسم مضيف.`,
+    );
+  }
+
+  if (evidence.cloaking?.result === "different") {
+    actions.push("الموقع يعرض محتوى مختلفًا للزوار والزوار الآليين؛ هذا سلوك تمويه.");
+  }
+
+  if (page?.parked) {
+    actions.push("الصفحة تبدو نطاقًا معروضًا للبيع أو غير مستخدم؛ لا تدخل بيانات.");
+  }
+
+  if (!hasCredentials && verdict === "no_indicators") {
+    actions.push("تذكّر: غياب المؤشرات لا يعني ضمان الأمان بنسبة 100%.");
+  }
+
+  return [...new Set(actions)].slice(0, 6);
+}
+
+function pickLesson(
+  verdict: Verdict,
+  evidence: LiveEvidence,
+  nested: string | undefined,
+): string {
+  const page = evidence.page;
+
+  if (page?.seedInputs || page?.cardInputs) return "secure-account";
+  if (page?.otpInputs) return "otp";
+  if (page?.passwordInputs && (nested || verdict === "high_risk")) return "otp";
+  if (verdict === "high_risk") return "secure-account";
+  return "read-the-domain";
+}
+
+function buildSources(
+  evidence: LiveEvidence,
+  age: EffectiveAge,
+  collector: Collector,
+): ScanSource[] {
+  const sources: ScanSource[] = [];
+  const dns = evidence.dns;
+
+  if (!dns) {
+    sources.push({
+      name: "dns",
+      label: "DNS حي",
+      status: "error",
+      detail: "تعذّر استعلام DNS",
+    });
+  } else {
+    sources.push({
+      name: "dns",
+      label: "DNS حي",
+      status: dns.nxdomain ? "hit" : dns.ok ? "clean" : "error",
+      detail: dns.nxdomain
+        ? "النطاق غير موجود"
+        : dns.ok
+          ? `${dns.addresses.length} عنوان · ${dns.nameservers.length} خادم أسماء${dns.dnssec ? " · DNSSEC" : ""}`
+          : "استجابة غير مكتملة",
+    });
+  }
+
+  const rdap = evidence.rdap;
+  if (!rdap) {
+    sources.push({
+      name: "rdap",
+      label: "سجل التسجيل (RDAP)",
+      status: "error",
+      detail: "تعذّر الوصول إلى RDAP",
+    });
+  } else if (!rdap.available) {
+    sources.push({
+      name: "rdap",
+      label: "سجل التسجيل (RDAP)",
+      status: "skipped",
+      detail: "الامتداد لا يوفر RDAP",
+    });
+  } else {
+    const young = age.days !== undefined && age.days < 180;
+    const risky = young || Boolean(rdap.statuses.find((status) =>
+      /clienthold|serverhold|pendingdelete|redemptionperiod|pendingtransfer/i.test(status),
+    ));
+
+    sources.push({
+      name: "rdap",
+      label: "سجل التسجيل (RDAP)",
+      status: risky ? "hit" : "clean",
+      detail: [
+        rdap.registrar,
+        age.days !== undefined ? `العمر ${formatAge(age.days)}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ") || "مسجّل",
+    });
+  }
+
+  const archive = evidence.archive;
+  sources.push({
+    name: "archive",
+    label: "أرشيف الويب",
+    status: !archive
+      ? "error"
+      : archive.firstSeen
+        ? (archive.ageDays ?? 0) < 365
+          ? "hit"
+          : "clean"
+        : "skipped",
+    detail: !archive
+      ? "تعذّر الوصول إلى الأرشيف"
+      : archive.firstSeen
+        ? `أول أرشفة ${formatAge(archive.ageDays ?? 0)}`
+        : "لا أرشيف معروف",
+  });
+
+  const certs = evidence.certs;
+  sources.push({
+    name: "certificates",
+    label: "شفافية الشهادات",
+    status: !certs
+      ? "error"
+      : certs.rateLimited
+        ? "error"
+        : certs.count === 0
+          ? "skipped"
+          : "clean",
+    detail: !certs
+      ? "تعذّر الوصول إلى السجل"
+      : certs.rateLimited
+        ? "حد الطلبات مؤقتًا"
+        : certs.count === 0
+          ? "لا شهادات معروفة في السجل العام"
+          : `${certs.count} شهادة${certs.oldestAt ? ` · الأقدم ${formatAge(daysSince(certs.oldestAt) ?? 0)}` : ""}`,
+  });
+
+  const http = evidence.http;
+  const certificateError =
+    http?.tlsError && !/فشل اتصال HTTPS/.test(http.tlsError);
+
+  sources.push({
+    name: "http",
+    label: "الاتصال الحي",
+    status: !http
+      ? "error"
+      : certificateError
+        ? "hit"
+        : !http.ok
+          ? "error"
+          : "clean",
+    detail: !http
+      ? "لم يُنفّذ"
+      : certificateError
+        ? `شهادة TLS غير سليمة: ${http.tlsError?.slice(0, 90)}`
+        : http.tlsError
+          ? http.ok
+            ? "الموقع لا يدعم HTTPS"
+            : (http.error ?? "فشل الاتصال")
+          : !http.ok
+            ? (http.error ?? "فشل الاتصال")
+            : `HTTP ${http.status}${http.redirects.length ? ` · ${http.redirects.length} تحويل` : ""}`,
+  });
+
+  const page = evidence.page;
+  const contentPoints = collector.points.content;
+  sources.push({
+    name: "content",
+    label: "تحليل الصفحة",
+    status: !page
+      ? "skipped"
+      : contentPoints > 0
+        ? "hit"
+        : "clean",
+    detail: !page
+      ? "لا محتوى HTML لتحليله"
+      : `${page.words} كلمة · ${page.forms.length} نموذج${page.passwordInputs ? ` · ${page.passwordInputs} كلمة مرور` : ""}`,
+  });
+
+  const cloaking = evidence.cloaking;
+  if (cloaking) {
+    sources.push({
+      name: "cloaking",
+      label: "مقارنة الزاحف",
+      status:
+        cloaking.result === "different" || cloaking.result === "blocked"
+          ? "hit"
+          : cloaking.result === "same"
+            ? "clean"
+            : "skipped",
+      detail: cloaking.detail ?? "لا فرق",
+    });
+  }
+
+  for (const check of evidence.threats) {
+    sources.push(check.source);
+  }
+
+  return sources;
+}
+
+function buildDetails(
+  evidence: LiveEvidence,
+  age: EffectiveAge,
+): ScanDetails {
+  const http = evidence.http;
+  const page = evidence.page;
+  const dns = evidence.dns;
+
+  return {
+    finalUrl: http?.finalUrl,
+    finalDomain: http?.finalDomain,
+    httpStatus: http?.ok ? http.status : undefined,
+    redirects: http?.redirects ?? [],
+    ip: evidence.ip?.ip ?? dns?.addresses[0],
+    ipCountry: evidence.ip?.country,
+    asn: evidence.ip?.asn,
+    asnHolder: evidence.ip?.holder,
+    hostingLike: evidence.ip?.hostingLike,
+    registrar: evidence.rdap?.registrar,
+    domainCreatedAt: evidence.rdap?.createdAt,
+    domainExpiresAt: evidence.rdap?.expiresAt,
+    domainAgeDays: age.days,
+    domainAgeSource: age.source,
+    archiveFirstSeen: evidence.archive?.firstSeen,
+    archiveAgeDays: evidence.archive?.ageDays,
+    reregistered: age.reregistered,
+    dnssec: dns?.dnssec,
+    nameservers: dns?.nameservers ?? [],
+    mx: dns?.mx ?? [],
+    spf: dns?.spf,
+    dmarc: dns?.dmarc,
+    certCount: evidence.certs?.count,
+    certOldestAt: evidence.certs?.oldestAt,
+    certNewestAt: evidence.certs?.newestAt,
+    certRevoked: evidence.certs?.revoked,
+    tlsOk: http?.tlsOk,
+    tlsError: http?.tlsError,
+    server: http?.server,
+    poweredBy: http?.poweredBy,
+    title: page?.title,
+    description: page?.description,
+    siteName: page?.siteName,
+    language: page?.language,
+    pageBytes: http?.bytes,
+    contentType: http?.contentType,
+    pageWords: page?.words,
+    forms: page?.forms.length ?? 0,
+    passwordForms: page?.passwordInputs ?? 0,
+    cardForms: page?.cardInputs ?? 0,
+    otpForms: page?.otpInputs ?? 0,
+    seedForms: page?.seedInputs ?? 0,
+    crossOriginForms:
+      page?.forms.filter(
+        (form) => form.actionKind === "cross" || form.actionKind === "ip",
+      ).length ?? 0,
+    hiddenIframes: page?.hiddenIframes ?? 0,
+    externalScripts: page?.externalScripts.length ?? 0,
+    obfuscation: page?.obfuscation ?? [],
+    cloaking: evidence.cloaking?.result,
+    cloakingDetail: evidence.cloaking?.detail,
+    securityHeaders: http?.securityHeaders ?? [],
+    headerGrade: http?.headerGrade,
+    cookiesInsecure: http?.cookiesInsecure,
+    canonicalDomain: page?.canonicalDomain,
+    claimedBrand: page?.brandLabel,
+    brandMatch: page?.brandMatch,
+    parked: page?.parked,
+    downloadLinks: page?.downloadLinks.length ?? 0,
+    challengePage: page?.challengePage,
+    scanDurationMs: evidence.durationMs,
+    probeCount: evidence.probeCount,
+  };
+}
+
+function countEvidence(evidence: LiveEvidence): number {
+  let count = 0;
+  if (evidence.dns?.ok) count += 1;
+  if (evidence.http?.ok) count += 1;
+  if (evidence.rdap?.available) count += 1;
+  if (evidence.archive?.firstSeen) count += 1;
+  if (evidence.certs?.ok) count += 1;
+  if (evidence.ip?.ok) count += 1;
+  if (evidence.page) count += 1;
+  if (evidence.cloaking?.ok) count += 1;
+
+  for (const check of evidence.threats) {
+    if (check.source.status === "hit" || check.source.status === "clean") {
+      count += 1;
+    }
+  }
+
+  return count;
 }
 
 export async function analyzeUrl(
   rawUrl: string,
   options: ProviderOptions = {},
 ): Promise<ScanResponse> {
-  const { url, normalized, host, domain } = normalizeInput(rawUrl);
-  const signals: ScanReason[] = [];
-  const notes: string[] = [];
+  const input = normalizeInput(rawUrl);
 
-  const add = (code: string, weight: number, text: string) => {
-    if (!signals.some((signal) => signal.code === code)) {
-      signals.push({ code, weight, text });
-    }
-  };
-
-  const official = officialDomainSet.has(domain);
-
-  if (official) {
-    notes.push(`النطاق ${domain} مطابق لدليل النطاقات الرسمية.`);
-  } else {
-    notes.push("لم نطابق النطاق مع دليل النطاقات الرسمية.");
+  if (isPrivateHost(input.host)) {
+    // normalizeInput يرفض ذلك أصلًا؛ هذا حزام أمان إضافي.
+    throw new Error("private_host");
   }
 
-  if (!official) {
-    const embedded = officialDomains.find(
-      (item) => host.includes(item.domain) && domain !== item.domain,
-    );
+  const evidence = await collectLiveEvidence(input, options);
 
-    if (embedded) {
-      add(
-        "embedded_official_domain",
-        35,
-        `الرابط يحتوي على اسم ${embedded.entity} لكن النطاق الحقيقي هو ${domain}.`,
+  if (evidence.http?.error && /داخلي|خاص/.test(evidence.http.error)) {
+    throw new ScanInputError(
+      "private_host",
+      "لا نفحص العناوين المحلية أو الخاصة أو التحويلات إليها لأسباب أمنية.",
+    );
+  }
+
+  const collector = new Collector();
+
+  let finalSignals: ReturnType<typeof collectUrlSignals> | null = null;
+
+  if (
+    evidence.http?.finalUrl &&
+    evidence.http.finalDomain &&
+    evidence.http.finalDomain !== input.domain
+  ) {
+    try {
+      const finalUrl = new URL(evidence.http.finalUrl);
+      finalSignals = collectUrlSignals(
+        {
+          url: finalUrl,
+          normalized: finalUrl.toString(),
+          host: finalUrl.hostname.toLowerCase().replace(/\.$/, ""),
+          domain: evidence.http.finalDomain,
+          raw: evidence.http.finalUrl,
+        },
+        collector,
       );
-    } else {
-      const token = brandTokens.find((brand) => host.includes(brand));
-      if (token) {
-        add(
-          "brand_impersonation",
-          25,
-          `الرابط يستخدم اسمًا مشابهًا لجهة معروفة (${token}) في نطاق غير رسمي.`,
-        );
+    } catch {
+      finalSignals = null;
+    }
+  }
+
+  const originalSignals = collectUrlSignals(input, collector);
+  const nested = originalSignals.nested ?? finalSignals?.nested;
+  const nestedDomain = originalSignals.nested
+    ? input.domain
+    : finalSignals?.nested
+      ? evidence.http?.finalDomain
+      : undefined;
+  const unicode = finalSignals
+    ? {
+        ...originalSignals.unicode,
+        mixedScript:
+          originalSignals.unicode.mixedScript ||
+          finalSignals.unicode.mixedScript,
+        bidiControl:
+          originalSignals.unicode.bidiControl ||
+          finalSignals.unicode.bidiControl,
+        zeroWidth:
+          originalSignals.unicode.zeroWidth ||
+          finalSignals.unicode.zeroWidth,
       }
+    : originalSignals.unicode;
+  const hasCredentialsFromPage = collectContentSignals(evidence, collector);
+  const hasCredentials = hasCredentialsFromPage.hasCredentials;
+  const age = collectInfrastructureSignals(evidence, collector, hasCredentials);
+
+  collectTransportSignals(evidence, collector);
+  collectCloakingSignals(evidence, collector, hasCredentials);
+
+  for (const check of evidence.threats) {
+    if (check.source.status !== "hit" || check.score <= 0) continue;
+
+    collector.add(
+      `threat_${check.source.name}`,
+      "threat",
+      check.score >= 75 ? "critical" : "high",
+      check.score,
+      `${check.source.label}: ${check.summary ?? check.source.detail ?? "إشارة تهديد"}`,
+    );
+  }
+
+  collectCombos(evidence, collector, {
+    nested,
+    unicode,
+    age,
+    hasCredentials,
+    passwordForm: (evidence.page?.passwordInputs ?? 0) > 0,
+  });
+
+  const threatMax = evidence.threats.reduce(
+    (max, check) =>
+      check.source.status === "hit" ? Math.max(max, check.score) : max,
+    0,
+  );
+
+  const trust = collectTrust(evidence, age);
+  const evidenceCount = countEvidence(evidence);
+
+  const base = collector.baseScore();
+  const trustPoints = threatMax >= 75 ? 0 : trust.points;
+  let score = Math.max(0, Math.min(100, base + trustPoints));
+
+  const floor = criticalFloor(evidence, {
+    nested,
+    unicode,
+    hasCredentials,
+    passwordForm: (evidence.page?.passwordInputs ?? 0) > 0,
+    threatMax,
+    signals: collector.signals,
+  });
+
+  if (floor.floor > score) {
+    score = floor.floor;
+    if (floor.reason) {
+      collector.signals.push({
+        code: "critical_override",
+        category: "combo",
+        severity: "critical",
+        weight: 0,
+        text: `حكم حاسم: ${floor.reason}`,
+      });
     }
   }
 
-  const tld = domain.split(".").pop()?.toLowerCase() ?? "";
-  if (SUSPICIOUS_TLDS.has(tld)) {
-    add(
-      "suspicious_tld",
-      12,
-      `امتداد النطاق .${tld} شائع في حملات التصيّد.`,
-    );
+  const hasHighSeverity = collector.signals.some(
+    (signal) => signal.severity === "high" || signal.severity === "critical",
+  );
+
+  if (hasHighSeverity && score < 35) {
+    score = 35;
   }
-
-  if (host.includes("xn--")) {
-    add(
-      "punycode",
-      20,
-      "النطاق يستخدم ترميز Punycode، وقد يكون تشابهًا لنطاق معروف.",
-    );
-  }
-
-  if (url.username || url.password) {
-    add(
-      "userinfo",
-      20,
-      "الرابط يحتوي على @ قبل النطاق، وهي حيلة شائعة لإخفاء الوجهة.",
-    );
-  }
-
-  if (url.port && !["80", "443", "8080"].includes(url.port)) {
-    add("unusual_port", 10, `الرابط يستخدم منفذًا غير معتاد (${url.port}).`);
-  }
-
-  if (isIpLiteral(host)) {
-    add(
-      "ip_literal",
-      25,
-      "الرابط يستخدم عنوان IP بدل اسم نطاق، وهي علامة مشبوهة.",
-    );
-  }
-
-  if (normalized.length > 250) {
-    add("very_long_url", 10, "الرابط طويل جدًا، وقد يخفي وجهته الحقيقية.");
-  } else if (normalized.length > 120) {
-    add("long_url", 6, "الرابط أطول من المعتاد.");
-  }
-
-  if (host.split(".").filter(Boolean).length >= 5) {
-    add(
-      "many_subdomains",
-      8,
-      "الرابط يحتوي على عدد كبير من النطاقات الفرعية.",
-    );
-  }
-
-  if ((domain.match(/-/g) ?? []).length >= 3) {
-    add(
-      "many_hyphens",
-      6,
-      "اسم النطاق يحتوي على شرطات كثيرة، وهو نمط شائع في التصيّد.",
-    );
-  }
-
-  if (/\d/.test(domain)) {
-    add("digits_in_domain", 4, "اسم النطاق يحتوي على أرقام.");
-  }
-
-  if (SHORTENERS.has(domain)) {
-    add(
-      "url_shortener",
-      15,
-      "رابط مختصر يخفي الوجهة الحقيقية؛ لا تفتحه قبل معرفة مصدره.",
-    );
-  }
-
-  if (!official) {
-    const haystack = `${host}${url.pathname}`.toLowerCase();
-    const keywordHits = SUSPICIOUS_KEYWORDS.filter((keyword) =>
-      haystack.includes(keyword),
-    );
-
-    if (keywordHits.length > 0) {
-      add(
-        "suspicious_keywords",
-        Math.min(18, keywordHits.length * 6),
-        `الرابط يحتوي على كلمات شائعة في صفحات التصيّد: ${keywordHits
-          .slice(0, 3)
-          .join("، ")}.`,
-      );
-    }
-  }
-
-  if (url.protocol === "http:") {
-    add("no_https", 5, "الرابط لا يستخدم HTTPS، وقد تكون البيانات غير مشفرة.");
-  }
-
-  const [urlhaus, safeBrowsing] = await Promise.all([
-    checkUrlhaus(normalized, options),
-    checkSafeBrowsing(normalized, options),
-  ]);
-
-  const threatHit = urlhaus.status === "hit" || safeBrowsing.status === "hit";
-
-  if (urlhaus.status === "hit") {
-    add("urlhaus_hit", 55, "URLhaus يعرف هذا الرابط كتهديد.");
-  }
-
-  if (safeBrowsing.status === "hit") {
-    add(
-      "safe_browsing_hit",
-      60,
-      "Google Safe Browsing يصنّف هذا الرابط كخطر.",
-    );
-  }
-
-  if (urlhaus.status === "error") {
-    notes.push("تعذّر الوصول إلى URLhaus؛ قد تكون الثقة أقل.");
-  }
-
-  if (urlhaus.status === "skipped") {
-    notes.push("URLhaus غير مفعّل في هذه النسخة (يتطلب مفتاحًا).");
-  }
-
-  if (safeBrowsing.status === "skipped") {
-    notes.push("Google Safe Browsing غير مفعّل في هذه النسخة.");
-  }
-
-  const sources: ScanSource[] = [
-    {
-      name: "heuristics",
-      label: "تحليل بنية الرابط",
-      status: signals.length > 0 ? "hit" : "clean",
-    },
-    {
-      name: "official_domains",
-      label: "دليل النطاقات الرسمية",
-      status: official ? "hit" : "clean",
-      detail: official ? domain : "غير مطابق",
-    },
-    urlhaus,
-    safeBrowsing,
-  ];
-
-  const externalChecked = [urlhaus, safeBrowsing].filter(
-    (source) => source.status === "hit" || source.status === "clean",
-  ).length;
-
-  const officialDiscount = official && !threatHit ? -35 : 0;
-  const rawScore =
-    signals.reduce((total, signal) => total + signal.weight, 0) +
-    officialDiscount;
-  const score = Math.max(0, Math.min(100, rawScore));
-
-  const strongSignals = new Set([
-    "userinfo",
-    "ip_literal",
-    "punycode",
-    "embedded_official_domain",
-    "brand_impersonation",
-    "url_shortener",
-  ]);
-  const hasStrongSignal = signals.some((signal) => strongSignals.has(signal.code));
-  const hasTldAndKeywords =
-    signals.some((signal) => signal.code === "suspicious_tld") &&
-    signals.some((signal) => signal.code === "suspicious_keywords");
 
   let verdict: Verdict;
-  if (score >= 70) {
+
+  if (evidenceCount === 0 && collector.signals.length === 0) {
+    verdict = "unknown";
+  } else if (score >= 70) {
     verdict = "high_risk";
-  } else if (score >= 40 || hasStrongSignal || hasTldAndKeywords) {
+  } else if (score >= 35) {
     verdict = "suspicious";
   } else {
     verdict = "no_indicators";
   }
 
-  const confidence: Confidence = threatHit
-    ? "high"
-    : externalChecked >= 1
-      ? official
-        ? "high"
-        : "medium"
-      : official || score >= 40 || hasStrongSignal || hasTldAndKeywords
-        ? "medium"
-        : "low";
+  let confidence: Confidence;
 
-  notes.push("لم نتحقق من عمر النطاق أو شهادة TLS في هذه النسخة.");
-  notes.push("لا تفحص روابط تحتوي رموز دخول أو بيانات شخصية.");
+  if (threatMax >= 75) {
+    confidence = "high";
+  } else if (evidenceCount >= 6) {
+    confidence = "high";
+  } else if (evidenceCount >= 3) {
+    confidence = "medium";
+  } else {
+    confidence = "low";
+  }
 
-  const reasons = [...signals].sort((a, b) => b.weight - a.weight).slice(0, 6);
+  if (verdict === "unknown") confidence = "low";
+
+  if (!evidence.http?.ok && confidence === "high") {
+    confidence = "medium";
+  }
+
+  const notes = [...evidence.notes];
+
+  if (nested) {
+    notes.push(
+      `النطاق الحقيقي هو ${nestedDomain ?? input.domain}، و${nested} مجرد جزء من اسم المضيف وليس نطاقًا يملكه الموقع.`,
+    );
+  }
+
+  if (age.source === "archive" && age.days !== undefined) {
+    notes.push(
+      "عمر النطاق مبني على أول أرشفة في Wayback لأن سجل RDAP غير متاح لهذا الامتداد.",
+    );
+  }
+
+  if (age.reregistered) {
+    notes.push(
+      "تاريخ التسجيل الحالي أحدث من أقدم أرشفة؛ قد يكون النطاق تغيّر مالكه بعد انتهاء صلاحيته.",
+    );
+  }
+
+  if (evidence.page?.challengePage) {
+    notes.push("الصفحة ظهرت كتحدٍّ أمني (WAF) وليست المحتوى الفعلي.");
+  }
+
+  if (evidence.cloaking?.result === "blocked") {
+    notes.push("الموقع يحجب زاحف Googlebot؛ قد يكون ذلك حماية مشروعة أو تمويهًا.");
+  }
+
+  notes.push(
+    "لم نخزّن الرابط كاملًا؛ أعيدت لك بصمة SHA-256 فقط، وسجلّ الفحص يبقى في متصفحك.",
+  );
+
+  if (verdict === "no_indicators") {
+    notes.push(
+      "النتيجة تعني غياب مؤشرات خطر في الأدلة المتاحة، وليست ضمانًا للأمان.",
+    );
+  }
+
+  const reasons = [...collector.signals]
+    .sort((left, right) => {
+      const rank: Record<SignalSeverity, number> = {
+        critical: 5,
+        high: 4,
+        medium: 3,
+        low: 2,
+        info: 1,
+      };
+      return rank[right.severity] - rank[left.severity] || right.weight - left.weight;
+    })
+    .slice(0, 9);
 
   return {
     verdict,
     score,
     confidence,
     reasons,
-    actions: buildActions(verdict),
-    lessonId: /otp|verify|تحقق|رمز/.test(normalized.toLowerCase())
-      ? "otp"
-      : "read-the-domain",
-    sources,
-    domain,
-    urlHash: await sha256(normalized),
-    officialDomain: official,
+    actions: buildActions(
+      verdict,
+      evidence,
+      nested,
+      nestedDomain,
+      hasCredentials,
+    ),
+    lessonId: pickLesson(verdict, evidence, nested),
+    sources: buildSources(evidence, age, collector),
+    domain: input.domain,
+    urlHash: await sha256(input.normalized),
     checkedAt: new Date().toISOString(),
-    notes: [...new Set(notes)],
+    notes: [...new Set(notes)].slice(0, 9),
     disclaimer:
-      "دِرع لا يضمن أن الرابط آمن بنسبة 100%. النتيجة استرشادية وتعتمد على مصادر عامة.",
+      "دِرع يفحص الموقع حيًا من DNS والشهادات والسجل والمحتوى ومصادر تهديد عامة. النتيجة استرشادية ولا تضمن الأمان بنسبة 100%، وقد تمنع بعض المواقع الفحص الآلي.",
+    method: "live",
+    breakdown: collector.breakdown(),
+    trust: {
+      points: trustPoints,
+      reasons: trust.reasons,
+    },
+    details: buildDetails(evidence, age),
   };
 }

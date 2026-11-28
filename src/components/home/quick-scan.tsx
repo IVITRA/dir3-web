@@ -51,7 +51,7 @@ export function QuickScan() {
       </form>
       <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-500">
         <ShieldCheck className="h-3.5 w-3.5 text-brand-600" />
-        لا نفتح الرابط ولا نحفظه كاملًا. النتيجة استرشادية وليست ضمانًا.
+        نفحص الموقع حيًا من خادمنا دون فتحه عندك، ولا نحفظ الرابط كاملًا.
       </p>
       {error && <p className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </div>

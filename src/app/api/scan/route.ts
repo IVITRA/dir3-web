@@ -3,6 +3,7 @@ import { z } from "zod";
 import { analyzeUrl, ScanInputError } from "@/lib/scan/engine";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const requestSchema = z.object({
   url: z.string().trim().min(1).max(4096),
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: parsed.data.url }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(25000),
         cache: "no-store",
       });
 

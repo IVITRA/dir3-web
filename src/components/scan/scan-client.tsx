@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  CheckCircle2,
   Clipboard,
   History,
   Link2,
@@ -298,8 +297,9 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
 
         <p className="mt-4 flex items-start gap-2 text-[11px] leading-6 text-slate-500">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" />
-          لا نحفظ الرابط كاملًا في سجلّك. قد نرسل الرابط إلى مصادر تهديد عامة
-          للتحقق؛ لا تفحص روابط تحتوي رموز دخول أو بيانات شخصية.
+          نفتح الموقع حيًا من خادم دِرع ونفحص DNS والسجل والشهادات والمحتوى
+          ومصادر تهديد عامة. لا نحفظ الرابط كاملًا، ولا تفحص روابط تحتوي رموز
+          دخول أو بيانات شخصية.
         </p>
       </section>
 
@@ -308,22 +308,28 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
           <div className="flex items-center gap-3">
             <Loader2 className="h-5 w-5 animate-spin text-brand-600" />
             <div>
-              <p className="text-sm font-bold text-ink">نفحص الرابط الآن...</p>
-              <p className="text-xs text-slate-500">عادة يستغرق أقل من 5 ثوانٍ.</p>
+              <p className="text-sm font-bold text-ink">نفحص الموقع حيًا الآن...</p>
+              <p className="text-xs text-slate-500">
+                قد يستغرق حتى 15 ثانية حسب استجابة الموقع.
+              </p>
             </div>
           </div>
           <ul className="mt-5 space-y-2.5 text-sm text-slate-600">
             <li className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              نتحقق من بنية الرابط والنطاق
-            </li>
-            <li className="flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
-              نسأل مصادر التهديد
+              نستعلم DNS ونسجل النطاق والشهادات
             </li>
             <li className="flex items-center gap-2 text-slate-400">
               <span className="h-4 w-4 rounded-full border border-slate-300" />
-              نجهز الشرح والخطوات
+              نفتح الصفحة ونحلل النماذج والتحويلات
+            </li>
+            <li className="flex items-center gap-2 text-slate-400">
+              <span className="h-4 w-4 rounded-full border border-slate-300" />
+              نقارن محتوى الزائر العادي بزاحف Googlebot
+            </li>
+            <li className="flex items-center gap-2 text-slate-400">
+              <span className="h-4 w-4 rounded-full border border-slate-300" />
+              نجمع الأدلة ونحسب الدرجة
             </li>
           </ul>
         </section>

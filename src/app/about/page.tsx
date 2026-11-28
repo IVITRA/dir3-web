@@ -78,18 +78,19 @@ export default function AboutPage() {
           <ol className="mt-3 space-y-3 text-sm leading-7 text-slate-600">
             <li>
               <strong className="font-bold text-ink">1. تحليل بنية الرابط:</strong>{" "}
-              النطاق الحقيقي، النطاقات الفرعية، الامتداد، الكلمات المشبوهة،
-              الرموز المشفرة، والمنافذ غير المعتادة.
+              النطاق الحقيقي، النطاقات المدسوسة داخل الرابط، خلط الأبجديات
+              وPunycode، الرموز المشفرة، والمنافذ غير المعتادة.
             </li>
             <li>
-              <strong className="font-bold text-ink">2. مطابقة دليل النطاقات:</strong>{" "}
-              مقارنة النطاق بقائمة استرشادية للنطاقات الرسمية، وكشف انتحال
-              أسماء العلامات في نطاقات غير رسمية.
+              <strong className="font-bold text-ink">2. فحص حي للموقع:</strong>{" "}
+              سجلات DNS، عمر النطاق من RDAP أو الأرشيف، شهادة TLS، الاستضافة،
+              والتحويلات — ثم نفتح الصفحة من خادمنا لتحليل النماذج والمحتوى
+              ومقارنة ما يراه الزائر بما يراه زاحف Googlebot (كشف التمويه).
             </li>
             <li>
               <strong className="font-bold text-ink">3. مصادر التهديد:</strong>{" "}
-              استشارة مصادر عامة عند تفعيلها (URLhaus، وGoogle Safe Browsing
-              اختياريًا)، دون فتح الرابط نفسه.
+              استشارة مصادر عامة (Google Safe Browsing Transparency وAlienVault
+              OTX، وURLhaus اختياريًا) دون الاعتماد على قوائم محفوظة مسبقًا.
             </li>
             <li>
               <strong className="font-bold text-ink">4. النتيجة والشرح:</strong>{" "}
@@ -105,7 +106,7 @@ export default function AboutPage() {
           </h2>
           <ul className="mt-3 grid gap-2 text-xs leading-6 text-slate-600 sm:grid-cols-2">
             <li>• لا نضمن أن أي رابط آمن 100%.</li>
-            <li>• لا نفتح الروابط التي تفحصها.</li>
+            <li>• لا نفتح الرابط في متصفحك؛ نفحصه من خادمنا في بيئة معزولة.</li>
             <li>• لا نحفظ الرابط كاملًا في قاعدة بيانات.</li>
             <li>• لا نطلب بيانات دخول أو بطاقات.</li>
             <li>• لا نبيع بيانات أو نعرض إعلانات للقاصرين.</li>
