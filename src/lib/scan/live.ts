@@ -990,6 +990,14 @@ export async function collectHttp(
   const contentType = headers["content-type"] ?? "";
   const setCookies = getSetCookies(response);
 
+  // Cloudflare يعيد 526 عندما تكون شهادة الأصل غير صالحة، و525 عند فشل
+  // المصافحة. نعتبرهما خطأ TLS حتى لو وصلت الاستجابة من حافة الشبكة.
+  if (response.status === 526) {
+    tlsError = tlsError ?? "شهادة TLS غير صالحة (HTTP 526)";
+  } else if (response.status === 525) {
+    tlsError = tlsError ?? "فشل مصافحة TLS (HTTP 525)";
+  }
+
   let body = "";
   if (
     /html|xhtml/i.test(contentType) ||

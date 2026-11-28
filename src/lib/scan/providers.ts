@@ -330,7 +330,7 @@ export async function checkSafeBrowsing(
       return result(name, label, "hit", threat, {
         hit: true,
         score: 90,
-        summary: `Google Safe Browsing: ${threat}`,
+        summary: threat,
         flags: [threat],
         available: true,
       });
@@ -382,6 +382,10 @@ export async function checkUrlhaus(
       query_status?: string;
       threat?: string;
       url_status?: string;
+      date_added?: string;
+      last_online?: string | null;
+      urlhaus_reference?: string;
+      tags?: string[] | null;
     }>(text);
 
     if (!data) {
@@ -391,12 +395,42 @@ export async function checkUrlhaus(
     }
 
     if (data.query_status === "ok") {
-      const detail = data.threat ?? data.url_status ?? "تهديد معروف";
+      const threat = data.threat ?? "تهديد معروف";
+      const added = data.date_added?.trim().split(/\s+/)[0];
+      const lastOnline = data.last_online?.trim().split(/\s+/)[0];
+      const online = data.url_status === "online";
+      const statusLabel =
+        data.url_status === "online"
+          ? "نشط"
+          : data.url_status === "offline"
+            ? "غير نشط"
+            : undefined;
+      const detail = [
+        threat,
+        statusLabel,
+        added ? `أضيف ${added}` : undefined,
+        lastOnline ? `آخر ظهور ${lastOnline}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      // إدخال غير نشط بلا تاريخ آخر ظهور لم يُثبت أنه استضاف شيئًا فعلًا.
+      // نعرضه للشفافية لكن لا نرفع به درجة الخطر.
+      if (!online && !lastOnline) {
+        return result(
+          name,
+          label,
+          "clean",
+          `إدخال تاريخي غير مؤكد (${detail})`,
+          { available: true },
+        );
+      }
+
       return result(name, label, "hit", detail, {
         hit: true,
-        score: 80,
-        summary: `URLhaus: ${detail}`,
-        flags: [detail],
+        score: online ? 80 : 45,
+        summary: detail,
+        flags: [threat, ...(data.url_status ? [data.url_status] : [])],
         available: true,
       });
     }
