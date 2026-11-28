@@ -17,7 +17,7 @@ Cloudflare Worker  (dir3-scan-api)
   ├─ تحليل بنية الرابط والنطاق (tldts)
   ├─ مطابقة دليل النطاقات الرسمية
   ├─ كشف انتحال العلامات وPunycode و@
-  └─ مصادر تهديد اختيارية (URLhaus / Safe Browsing)
+  └─ URLhaus مفعّل + Google Safe Browsing اختياري
 ```
 
 - الموقع كامل (الصفحات، الدروس، مسار الإنقاذ) على **Vercel**.
@@ -53,8 +53,8 @@ npm run dev:scan
 |---|---|---|
 | `SCAN_API_URL` | Vercel | رابط Cloudflare Worker للفحص |
 | `NEXT_PUBLIC_SITE_URL` | Vercel | رابط الموقع النهائي (metadata / sitemap) |
-| `URLHAUS_AUTH_KEY` | Worker secret | اختياري، لتفعيل URLhaus |
-| `SAFE_BROWSING_API_KEY` | Worker secret | اختياري، لتفعيل Google Safe Browsing |
+| `URLHAUS_AUTH_KEY` | Worker secret | **مضبوط** لتفعيل URLhaus — لا يوضع في Vercel أو الكود |
+| `SAFE_BROWSING_API_KEY` | Worker secret | اختياري، غير مضبوط حاليًا |
 | `URLHAUS_DISABLED` | Worker var | `1` لتعطيل URLhaus |
 | `ALLOWED_ORIGIN` | Worker var | أصل الموقع المسموح له بـCORS |
 
@@ -64,6 +64,10 @@ npm run dev:scan
 npx wrangler secret put URLHAUS_AUTH_KEY --config scan-worker/wrangler.jsonc
 npx wrangler secret put SAFE_BROWSING_API_KEY --config scan-worker/wrangler.jsonc
 ```
+
+> **أمان:** مفتاح URLhaus مكانه الوحيد هو Cloudflare Worker secret. لا تضعه في
+> `.env` أو المستودع أو متغيرات Vercel. المسار البديل في Vercel لا يملك المفتاح،
+> لذلك يظهر URLhaus «غير مفعّل» فقط عند تعذّر الـWorker.
 
 ## النشر
 
@@ -106,7 +110,8 @@ public/             PWA manifest والأيقونات
 
 - لا تسجيل ولا قاعدة بيانات في هذه النسخة (MVP).
 - لا يوجد rate limiting مخصص بعد؛ يعتمد الـWorker على حماية Cloudflare الأساسية.
-- مصادر التهديد الخارجية (URLhaus / Safe Browsing) اختيارية وغير مفعّلة افتراضيًا.
+- URLhaus مفعّل في الـWorker عبر secret؛ Google Safe Browsing اختياري وغير مفعّل حاليًا.
+- المسار البديل في Vercel لا يملك مفتاح URLhaus؛ عند تعذّر الـWorker تظهر النتيجة بثقة أقل.
 - النتيجة استرشادية، ولا نضمن أن أي رابط آمن بنسبة 100%.
 - لا نفحص العناوين المحلية أو الخاصة (حماية من SSRF).
 - دِرع مبادرة تعليمية مستقلة وليست جهة حكومية.

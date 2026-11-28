@@ -37,7 +37,7 @@ https://stc.com.sa.verify-login.xyz/account
 https://www.stc.com.sa
 ```
 
-النتيجة: **لم نجد مؤشرات خطر · 0/100 · ثقة متوسطة**.
+النتيجة: **لم نجد مؤشرات خطر · 0/100 · ثقة عالية**.
 
 > لا تفتح رابط التصيّد في المتصفح. الصقه في دِرع فقط.
 
@@ -47,6 +47,8 @@ https://www.stc.com.sa
 - `/api/scan` يمرّر الطلب للـWorker ويُعيد ترويسة `X-Dir3-Engine: cloudflare-worker`.
 - أمثلة مختبرة: `stc.com.sa@evil.xyz` → مشبوه، `http://8.8.8.8/admin` → مشبوه،
   `javascript:` و`127.0.0.1` → 400، والنطاقات الرسمية → 0.
+- URLhaus مفعّل في الـWorker: رابط malware معروف أعاد **خطر مرتفع · 99/100 · ثقة عالية**
+  مع `urlhaus: hit`، والروابط النظيفة تعيد `urlhaus: clean`.
 - ترويسات الأمان: `nosniff`، `X-Frame-Options: DENY`، `Referrer-Policy`،
   `Permissions-Policy` (كاميرا فقط).
 - PWA: `sw.js` يعمل، `controller: true`، والأيقونات والمانيفست سليمة.
@@ -74,15 +76,19 @@ npm run deploy:scan
 | `SCAN_API_URL` | Vercel (production/preview/development) | رابط الـWorker |
 | `NEXT_PUBLIC_SITE_URL` | Vercel | `https://dir3-web.vercel.app` |
 | `ALLOWED_ORIGIN` | Worker var | `https://dir3-web.vercel.app` |
-| `URLHAUS_AUTH_KEY` | Worker secret (اختياري) | غير مضبوط |
+| `URLHAUS_AUTH_KEY` | Worker secret | **مضبوط** — مكانه الوحيد Cloudflare |
 | `SAFE_BROWSING_API_KEY` | Worker secret (اختياري) | غير مضبوط |
+
+> المفتاح غير موجود في المستودع ولا في Vercel. إذا تسرّب، أعد توليده من
+> <https://auth.abuse.ch/> ثم حدّثه بـ`wrangler secret put` — لا حاجة لتعديل الكود.
 
 ## 7. حدود معروفة (شفافية)
 
 - **لا** ندّعي أن أي رابط آمن 100%؛ الصياغة دائمًا «لم نجد مؤشرات خطر» مع مستوى ثقة.
 - لا تسجيل ولا قاعدة بيانات ولا لوحة إدارة — نسخة MVP مقصودة.
 - لا يوجد rate limiting مخصص بعد؛ نعتمد على حماية Cloudflare الأساسية.
-- URLhaus وGoogle Safe Browsing غير مفعّلين لغياب المفاتيح، ويظهران «غير مفعّل» في الواجهة.
+- URLhaus مفعّل عبر secret في الـWorker؛ Google Safe Browsing غير مفعّل حاليًا.
+- إذا تعذّر الـWorker واستُخدم المسار البديل في Vercel، يظهر URLhaus «غير مفعّل» وتنخفض الثقة.
 - لا نتحقق من عمر النطاق أو شهادة TLS في هذه النسخة.
 - لا نفحص العناوين الخاصة أو المحلية (حماية من SSRF).
 - دِرع مبادرة تعليمية مستقلة وليست جهة حكومية، والأرقام والجهات تُحدَّث يدويًا.
