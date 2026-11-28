@@ -83,6 +83,13 @@ vercel --prod
 npm run deploy:scan
 ```
 
+> **مهم:** محرك الفحص مشترك بين الموقع والـWorker. أي تعديل في `src/lib/scan/` يجب أن يُنشر للطرفين:
+>
+> ```bash
+> git push origin main   # الموقع
+> npm run deploy:scan    # الـWorker
+> ```
+
 ## البنية
 
 ```

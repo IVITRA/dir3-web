@@ -28,7 +28,7 @@ const sections = [
   {
     icon: Lock,
     title: "لا أسرار في المتصفح",
-    body: "أي مفاتيح لمصادر التهديد تبقى في بيئة الخادم (Cloudflare Workers secrets). لا نضع مفاتيح أو بيانات حساسة في كود الواجهة.",
+    body: "أي مفاتيح لمصادر التهديد تبقى في بيئة الخادم (Vercel أو Cloudflare Workers secrets). لا نضع مفاتيح أو بيانات حساسة في كود الواجهة.",
   },
 ];
 
@@ -64,8 +64,9 @@ export default function PrivacyPage() {
           <ul className="mt-3 space-y-2.5 text-sm leading-7 text-slate-600">
             <li className="flex gap-2">
               <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
-              مزوّد الاستضافة (Cloudflare) قد يحتفظ بسجلات تقنية قصيرة تشمل عنوان
-              IP ووقت الطلب لأغراض الأمان والتشغيل، وفق سياساته.
+              مزوّد الاستضافة (Vercel) ومزوّد خدمة الفحص (Cloudflare) قد
+              يحتفظان بسجلات تقنية قصيرة تشمل عنوان IP ووقت الطلب لأغراض الأمان
+              والتشغيل، وفق سياساتهما.
             </li>
             <li className="flex gap-2">
               <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
