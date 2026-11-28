@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "dir3-scan-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-28",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "URLHAUS_DISABLED": "0",
+    "ALLOWED_ORIGIN": "https://dir3-web.vercel.app"
+  }
+}

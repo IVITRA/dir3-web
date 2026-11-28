@@ -1,0 +1,51 @@
+{
+  "name": "دِرع — افحص، افهم، احمِ",
+  "short_name": "دِرع",
+  "description": "افحص الروابط والرسائل، افهم أسباب الخطر، وتعلّم كيف تحمي نفسك في 3 دقائق.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "افحص رابطًا",
+      "short_name": "افحص",
+      "url": "/scan",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "تعلّم",
+      "short_name": "تعلّم",
+      "url": "/learn"
+    },
+    {
+      "name": "أنقذني",
+      "short_name": "أنقذني",
+      "url": "/rescue"
+    }
+  ]
+}

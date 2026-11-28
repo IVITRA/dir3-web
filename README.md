@@ -1,0 +1,102 @@
+# دِرع — Dir3
+
+منصة عربية أولًا لفحص الروابط المشبوهة، شرح أسباب الخطر، وتعليم الشباب (13+) كيف يحمون حساباتهم.
+
+> **الواجهة:** Next.js على Vercel — <https://dir3-web.vercel.app>  
+> **محرك الفحص:** Cloudflare Worker مستقل — `dir3-scan-api`
+
+## المعمارية
+
+```
+المتصفح
+  ↓
+Next.js على Vercel  (/api/scan وكيل خفيف)
+  ↓  SCAN_API_URL
+Cloudflare Worker  (dir3-scan-api)
+  ├─ تحليل بنية الرابط والنطاق (tldts)
+  ├─ مطابقة دليل النطاقات الرسمية
+  ├─ كشف انتحال العلامات وPunycode و@
+  └─ مصادر تهديد اختيارية (URLhaus / Safe Browsing)
+```
+
+- الموقع كامل (الصفحات، الدروس، مسار الإنقاذ) على **Vercel**.
+- الـWorker يحتوي **فقط** على محرك الفحص في الخلفية، ولا يقدّم صفحات الموقع.
+- مسار `/api/scan` في Vercel يمرّر الطلب إلى الـWorker. إذا تعذّر الوصول إليه، يعمل المحرك محليًا كخطة بديلة حتى لا تتعطل التجربة.
+- لا يُفتح الرابط المفحوص ولا يُحفظ كاملًا. تُعاد بصمة SHA-256 فقط، وسجل الفحوصات يبقى في `localStorage`.
+
+## التشغيل المحلي
+
+```bash
+npm install
+npm run dev
+```
+
+يعمل الفحص محليًا حتى بدون Worker. لتجربة الوكيل مع الـWorker:
+
+```bash
+# .env.local
+SCAN_API_URL=https://dir3-scan-api.hackxxdhiaahh.workers.dev
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+```
+
+لتشغيل الـWorker محليًا:
+
+```bash
+npm run dev:scan
+# ثم ضع SCAN_API_URL=http://localhost:8787
+```
+
+## متغيرات البيئة
+
+| المتغير | مكانه | الوصف |
+|---|---|---|
+| `SCAN_API_URL` | Vercel | رابط Cloudflare Worker للفحص |
+| `NEXT_PUBLIC_SITE_URL` | Vercel | رابط الموقع النهائي (metadata / sitemap) |
+| `URLHAUS_AUTH_KEY` | Worker secret | اختياري، لتفعيل URLhaus |
+| `SAFE_BROWSING_API_KEY` | Worker secret | اختياري، لتفعيل Google Safe Browsing |
+| `URLHAUS_DISABLED` | Worker var | `1` لتعطيل URLhaus |
+| `ALLOWED_ORIGIN` | Worker var | أصل الموقع المسموح له بـCORS |
+
+أسرار الـWorker:
+
+```bash
+npx wrangler secret put URLHAUS_AUTH_KEY --config scan-worker/wrangler.jsonc
+npx wrangler secret put SAFE_BROWSING_API_KEY --config scan-worker/wrangler.jsonc
+```
+
+## النشر
+
+**الموقع (Vercel):**
+
+```bash
+vercel --prod
+```
+
+**الـWorker (Cloudflare):**
+
+```bash
+npm run deploy:scan
+```
+
+## البنية
+
+```
+src/app/            صفحات Next.js (App Router)
+src/app/api/scan/   وكيل الفحص → Cloudflare Worker
+src/components/     واجهة المستخدم (RTL)
+src/lib/scan/       محرك الفحص المشترك
+src/lib/lessons.ts  الدروس الثلاثة
+scan-worker/        Cloudflare Worker المستقل
+public/             PWA manifest والأيقونات
+```
+
+## الحدود
+
+- لا تسجيل ولا قاعدة بيانات في هذه النسخة (MVP).
+- النتيجة استرشادية، ولا نضمن أن أي رابط آمن بنسبة 100%.
+- لا نفحص العناوين المحلية أو الخاصة (حماية من SSRF).
+- دِرع مبادرة تعليمية مستقلة وليست جهة حكومية.
+
+## الترخيص
+
+© 2026 دِرع. جميع الحقوق محفوظة.

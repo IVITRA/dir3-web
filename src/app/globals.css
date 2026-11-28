@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-ibm-plex-arabic), "Segoe UI", Tahoma, sans-serif;
+
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-200: #99f6e4;
+  --color-brand-300: #5eead4;
+  --color-brand-400: #2dd4bf;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0f766e;
+  --color-brand-700: #0b5f59;
+  --color-brand-800: #0b4f4a;
+  --color-brand-900: #0b3b38;
+
+  --color-ink: #0b1220;
+  --color-sand: #e8d5bc;
+  --color-coral: #f97316;
+  --color-danger: #dc2626;
+  --color-warning: #d97706;
+  --color-success: #059669;
+}
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0b1220;
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: #99f6e4;
+  color: #0b1220;
+}
+
+.bg-dots {
+  background-image: radial-gradient(circle at 1px 1px, rgba(15, 118, 110, 0.13) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

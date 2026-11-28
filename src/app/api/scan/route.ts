@@ -1,0 +1,100 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { analyzeUrl, ScanInputError } from "@/lib/scan/engine";
+
+export const dynamic = "force-dynamic";
+
+const requestSchema = z.object({
+  url: z.string().trim().min(1).max(4096),
+});
+
+const noStore = { "Cache-Control": "no-store" };
+
+export async function POST(request: Request) {
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "invalid_json", message: "طلب غير صالح." },
+      { status: 400, headers: noStore },
+    );
+  }
+
+  const parsed = requestSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "invalid_url", message: "أدخل رابطًا صالحًا (حتى 4096 حرفًا)." },
+      { status: 400, headers: noStore },
+    );
+  }
+
+  // الخادم الأساسي للفحص هو Cloudflare Worker مستقل.
+  // إن لم يكن مضبوطًا أو تعذّر الوصول إليه، نعود للمحرك المحلي.
+  const scanApiUrl = process.env.SCAN_API_URL?.replace(/\/+$/, "");
+
+  if (scanApiUrl) {
+    try {
+      const response = await fetch(scanApiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: parsed.data.url }),
+        signal: AbortSignal.timeout(15000),
+        cache: "no-store",
+      });
+
+      const text = await response.text();
+      let data: unknown = null;
+
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+
+      if (data) {
+        if (response.ok || (response.status >= 400 && response.status < 500)) {
+          const engine = response.headers.get("x-dir3-engine");
+
+          return NextResponse.json(data, {
+            status: response.status,
+            headers: engine ? { ...noStore, "X-Dir3-Engine": engine } : noStore,
+          });
+        }
+      }
+
+      console.error("scan_worker_error", response.status, text.slice(0, 300));
+    } catch (error) {
+      console.error("scan_worker_unreachable", error);
+    }
+  }
+
+  try {
+    const result = await analyzeUrl(parsed.data.url, {
+      urlhausAuthKey: process.env.URLHAUS_AUTH_KEY,
+      urlhausDisabled: process.env.URLHAUS_DISABLED === "1",
+      safeBrowsingKey: process.env.SAFE_BROWSING_API_KEY,
+    });
+
+    return NextResponse.json(result, { headers: noStore });
+  } catch (error) {
+    if (error instanceof ScanInputError) {
+      return NextResponse.json(
+        { error: error.code, message: error.message },
+        { status: 400, headers: noStore },
+      );
+    }
+
+    console.error("scan_failed", error);
+
+    return NextResponse.json(
+      {
+        error: "scan_failed",
+        message: "تعذّر إكمال الفحص الآن. حاول مرة أخرى بعد قليل.",
+      },
+      { status: 500, headers: noStore },
+    );
+  }
+}
