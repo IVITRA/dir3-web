@@ -190,8 +190,8 @@ function buildSteps(incident: Incident, account: Account): RescueStep[] {
     );
   }
 
-  if (account === "bank") {
-    steps.push({
+  if (account === "bank" && incident !== "payment") {
+    steps.unshift({
       title: "اتصل بالبنك على رقمه الرسمي",
       detail:
         "استخدم الرقم المطبوع على بطاقتك أو الموجود في الموقع الرسمي. اطلب تجميد البطاقة ومراجعة العمليات، واطلب رقم بلاغ.",
@@ -410,7 +410,7 @@ export function RescueWizard() {
               إنجازها. لا حاجة للذعر — معظم الأضرار يمكن تقليلها إذا تحركت الآن.
             </p>
           </div>
-          <div className="text-center">
+          <div className="mx-auto text-center sm:mx-0">
             <div className="relative h-16 w-16">
               <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
                 <circle cx="32" cy="32" r="27" fill="none" stroke="#e2e8f0" strokeWidth="6" />

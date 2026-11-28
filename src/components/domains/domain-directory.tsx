@@ -65,7 +65,7 @@ export function DomainDirectory() {
           />
         </div>
 
-        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        <div className="mt-3 flex flex-wrap gap-1.5">
           {categories.map((item) => (
             <button
               key={item.id}

@@ -5,12 +5,13 @@ import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
 
 interface LessonQuizProps {
   question: string;
+  url?: string;
   options: string[];
   correctIndex: number;
   explanation: string;
 }
 
-export function LessonQuiz({ question, options, correctIndex, explanation }: LessonQuizProps) {
+export function LessonQuiz({ question, url, options, correctIndex, explanation }: LessonQuizProps) {
   const [selected, setSelected] = useState<number | null>(null);
   const answered = selected !== null;
   const correct = selected === correctIndex;
@@ -19,6 +20,14 @@ export function LessonQuiz({ question, options, correctIndex, explanation }: Les
     <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <p className="text-xs font-bold tracking-[0.16em] text-brand-700">تحقق من فهمك</p>
       <h2 className="mt-2 text-lg font-bold leading-8 text-ink">{question}</h2>
+      {url && (
+        <p
+          dir="ltr"
+          className="mt-3 overflow-x-auto rounded-xl bg-slate-50 px-3 py-2.5 text-left font-mono text-xs text-slate-700 ring-1 ring-inset ring-slate-200"
+        >
+          {url}
+        </p>
+      )}
 
       <div className="mt-4 grid gap-2">
         {options.map((option, index) => {
@@ -51,7 +60,9 @@ export function LessonQuiz({ question, options, correctIndex, explanation }: Les
                   index + 1
                 )}
               </span>
-              {option}
+              <span dir="auto" className="min-w-0 break-words">
+                {option}
+              </span>
             </button>
           );
         })}

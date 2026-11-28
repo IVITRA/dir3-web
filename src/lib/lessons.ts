@@ -15,6 +15,7 @@ export interface Lesson {
   sections: LessonSection[];
   quiz: {
     question: string;
+    url?: string;
     options: string[];
     correctIndex: number;
     explanation: string;
@@ -63,7 +64,8 @@ export const lessons: Lesson[] = [
       },
     ],
     quiz: {
-      question: "ما النطاق الحقيقي في الرابط: https://alrajhibank.com.sa.secure-login.top/verify ؟",
+      question: "ما النطاق الحقيقي في هذا الرابط؟",
+      url: "https://alrajhibank.com.sa.secure-login.top/verify",
       options: [
         "alrajhibank.com.sa",
         "secure-login.top",

@@ -110,6 +110,7 @@ export default async function LessonPage({
       <div className="mt-6">
         <LessonQuiz
           question={lesson.quiz.question}
+          url={lesson.quiz.url}
           options={lesson.quiz.options}
           correctIndex={lesson.quiz.correctIndex}
           explanation={lesson.quiz.explanation}
