@@ -398,15 +398,26 @@ export async function analyzeUrl(
     officialDiscount;
   const score = Math.max(0, Math.min(100, rawScore));
 
+  const strongSignals = new Set([
+    "userinfo",
+    "ip_literal",
+    "punycode",
+    "embedded_official_domain",
+    "brand_impersonation",
+    "url_shortener",
+  ]);
+  const hasStrongSignal = signals.some((signal) => strongSignals.has(signal.code));
+  const hasTldAndKeywords =
+    signals.some((signal) => signal.code === "suspicious_tld") &&
+    signals.some((signal) => signal.code === "suspicious_keywords");
+
   let verdict: Verdict;
   if (score >= 70) {
     verdict = "high_risk";
-  } else if (score >= 40) {
+  } else if (score >= 40 || hasStrongSignal || hasTldAndKeywords) {
     verdict = "suspicious";
-  } else if (official || externalChecked >= 1) {
-    verdict = "no_indicators";
   } else {
-    verdict = "unknown";
+    verdict = "no_indicators";
   }
 
   const confidence: Confidence = threatHit
@@ -415,7 +426,7 @@ export async function analyzeUrl(
       ? official
         ? "high"
         : "medium"
-      : official || score >= 40
+      : official || score >= 40 || hasStrongSignal || hasTldAndKeywords
         ? "medium"
         : "low";
 
