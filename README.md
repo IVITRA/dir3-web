@@ -3,6 +3,7 @@
 منصة عربية أولًا لفحص الروابط المشبوهة، شرح أسباب الخطر، وتعليم الشباب (13+) كيف يحمون حساباتهم.
 
 > **الواجهة:** Next.js على Vercel — <https://dir3-web.vercel.app>  
+> **الكود:** مستودع خاص — <https://github.com/IVITRA/dir3-web>  
 > **محرك الفحص:** Cloudflare Worker مستقل — `dir3-scan-api`
 
 ## المعمارية
@@ -66,9 +67,13 @@ npx wrangler secret put SAFE_BROWSING_API_KEY --config scan-worker/wrangler.json
 
 ## النشر
 
+المستودع مرتبط بمشروع Vercel، فأي دفع إلى `main` ينشر الموقع تلقائيًا.
+
 **الموقع (Vercel):**
 
 ```bash
+git push origin main   # نشر تلقائي عبر GitHub
+# أو يدويًا:
 vercel --prod
 ```
 
