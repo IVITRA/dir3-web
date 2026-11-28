@@ -1,10 +1,9 @@
-const CACHE = "dir3-v1";
+const CACHE = "dir3-v2";
 const PRECACHE = [
   "/",
   "/learn",
   "/rescue",
   "/alerts",
-  "/domains",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",

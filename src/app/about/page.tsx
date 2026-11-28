@@ -129,9 +129,8 @@ export default function AboutPage() {
         <section id="feedback" className="mt-4 scroll-mt-24 rounded-3xl border border-brand-200 bg-brand-50 p-5 sm:p-6">
           <h2 className="text-lg font-bold text-ink">ملاحظة أو تصحيح؟</h2>
           <p className="mt-2 text-sm leading-7 text-slate-600">
-            هذه نسخة أولية (MVP) نطوّرها باستمرار. إذا وجدت خطأ في نطاق رسمي،
-            أو رابطًا صنّفه دِرع بشكل خاطئ، أو لديك اقتراح لدرس جديد — نرحب
-            بملاحظتك.
+            هذه نسخة أولية (MVP) نطوّرها باستمرار. إذا وجدت خطأ في نتيجة فحص،
+            أو لديك اقتراح لدرس جديد — نرحب بملاحظتك.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <a

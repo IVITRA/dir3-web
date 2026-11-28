@@ -158,8 +158,8 @@ export function normalizeInput(raw: string): NormalizedInput {
 
 /**
  * يكتشف نطاقًا مسجلًا مدسوسًا داخل اسم المضيف، مثل:
- * stc.com.sa.verify-login.xyz
- * paypal.com.evil.xyz
+ * example.com.verify-login.xyz
+ * example.org.evil.xyz
  * لا يعتمد على أي قائمة علامات تجارية.
  */
 export function findNestedDomain(host: string): string | null {

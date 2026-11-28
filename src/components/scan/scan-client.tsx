@@ -10,7 +10,6 @@ import {
   QrCode,
   ScanLine,
   ShieldCheck,
-  Sparkles,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -20,8 +19,6 @@ import { VerdictCard } from "./verdict-card";
 import { QrScanner } from "./qr-scanner";
 
 const HISTORY_KEY = "dir3_scan_history_v1";
-const SUSPICIOUS_EXAMPLE = "https://stc.com.sa.verify-login.xyz/account";
-const OFFICIAL_EXAMPLE = "https://www.stc.com.sa";
 
 interface HistoryItem {
   id: string;
@@ -269,29 +266,6 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
           >
             <Clipboard className="h-4 w-4" />
             لصق
-          </button>
-          <span className="mx-1 hidden h-4 w-px bg-slate-200 sm:block" />
-          <button
-            type="button"
-            onClick={() => {
-              setUrl(SUSPICIOUS_EXAMPLE);
-              void runScan(SUSPICIOUS_EXAMPLE);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
-          >
-            <Sparkles className="h-4 w-4" />
-            جرّب رابطًا مشبوهًا
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setUrl(OFFICIAL_EXAMPLE);
-              void runScan(OFFICIAL_EXAMPLE);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            جرّب رابطًا رسميًا
           </button>
         </div>
 

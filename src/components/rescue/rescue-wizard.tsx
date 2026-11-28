@@ -545,11 +545,11 @@ export function RescueWizard() {
             الأمن السيبراني في السعودية: 1919
           </a>
           <Link
-            href="/domains"
+            href="/scan"
             className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-amber-900 ring-1 ring-inset ring-amber-200 transition hover:bg-amber-100"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            تحقق من النطاق الرسمي
+            افحص الرابط قبل فتحه
           </Link>
         </div>
         <p className="mt-3 text-[11px] leading-6 text-amber-900/70">

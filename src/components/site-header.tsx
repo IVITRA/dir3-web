@@ -11,7 +11,6 @@ const links = [
   { href: "/learn", label: "تعلّم" },
   { href: "/rescue", label: "أنقذني" },
   { href: "/alerts", label: "التحذيرات" },
-  { href: "/domains", label: "النطاقات الرسمية" },
 ];
 
 export function SiteHeader() {

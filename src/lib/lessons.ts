@@ -36,8 +36,8 @@ export const lessons: Lesson[] = [
       {
         heading: "ابدأ من نهاية الرابط",
         body: [
-          "أي رابط يتكوّن من أجزاء. الجزء الذي يحدد الوجهة الحقيقية هو النطاق: آخر اسمين قبل الامتداد مباشرة. في الرابط https://www.stc.com.sa/login، النطاق الحقيقي هو stc.com.sa، وكل ما قبله نطاق فرعي يتحكم به مالك النطاق.",
-          "المخادعة الشائعة: stc.com.sa.verify-login.xyz — هنا النطاق الحقيقي هو verify-login.xyz وليس stc.com.sa. اسم stc.com.sa مجرد نص في بداية الرابط يبدو مطمئنًا.",
+          "أي رابط يتكوّن من أجزاء. الجزء الذي يحدد الوجهة الحقيقية هو النطاق: آخر اسمين قبل الامتداد مباشرة. في الرابط https://www.example.com/login، النطاق الحقيقي هو example.com، وكل ما قبله نطاق فرعي يتحكم به مالك النطاق.",
+          "المخادعة الشائعة: example.com.verify-login.xyz — هنا النطاق الحقيقي هو verify-login.xyz وليس example.com. اسم example.com مجرد نص في بداية الرابط يبدو مطمئنًا.",
         ],
         tips: [
           "ابحث عن آخر نقطة قبل الامتداد: ما قبلها هو الاسم الحقيقي.",
@@ -48,7 +48,7 @@ export const lessons: Lesson[] = [
         heading: "علامات تستدعي التوقف",
         body: [
           "امتدادات مثل .xyz و.top و.click رخيصة وسهلة الشراء، وتكثر في حملات التصيّد. ليست كلها خبيثة، لكنها تستحق تحققًا إضافيًا.",
-          "الروابط التي تحتوي @ قبل النطاق تخفي الوجهة الحقيقية: https://stc.com.sa@evil.xyz يفتح evil.xyz فعلًا.",
+          "الروابط التي تحتوي @ قبل النطاق تخفي الوجهة الحقيقية: https://example.com@evil.xyz يفتح evil.xyz فعلًا.",
           "أرقام أو شرطات كثيرة أو كلمات مثل verify وlogin وsecure داخل اسم النطاق نفسه — وليس في المسار — علامة خطر.",
         ],
       },
@@ -59,22 +59,22 @@ export const lessons: Lesson[] = [
         ],
         tips: [
           "احفظ النطاقات الرسمية للجهات التي تتعامل معها في مفضّلتك.",
-          "استخدم دليل النطاقات الرسمية في دِرع عند الشك.",
+          "استخدم دِرع لفحص أي رابط قبل فتحه، واقرأ الأدلة بنفسك.",
         ],
       },
     ],
     quiz: {
       question: "ما النطاق الحقيقي في هذا الرابط؟",
-      url: "https://alrajhibank.com.sa.secure-login.top/verify",
+      url: "https://example.com.secure-login.top/verify",
       options: [
-        "alrajhibank.com.sa",
+        "example.com",
         "secure-login.top",
         "verify.top",
-        "alrajhibank.com.sa.secure-login.top",
+        "example.com.secure-login.top",
       ],
       correctIndex: 1,
       explanation:
-        "النطاق الحقيقي هو secure-login.top. كل ما قبله نطاق فرعي يمكن لأي شخص إعداده، واسم البنك مجرد خدعة بصرية.",
+        "النطاق الحقيقي هو secure-login.top. كل ما قبله نطاق فرعي يمكن لأي شخص إعداده، واسم example.com مجرد خدعة بصرية.",
     },
   },
   {

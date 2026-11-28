@@ -1,6 +1,5 @@
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
@@ -58,8 +57,8 @@ const features = [
   },
   {
     icon: Globe,
-    title: "دليل النطاقات الرسمية",
-    text: "تحقق من النطاق الرسمي للبنك أو الجهة قبل أن تدخل بياناتك. قابل للبحث والنسخ.",
+    title: "بلا قوائم محفوظة",
+    text: "لا نطاقات رسمية أو سوداء محفوظة. كل نتيجة تُبنى من استجابة الموقع والسجلات العامة، مع شرح كل دليل.",
   },
   {
     icon: Users,
@@ -137,52 +136,52 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Verdict preview */}
+          {/* Live inspection preview */}
           <div className="relative mx-auto w-full max-w-md lg:mx-0">
             <div className="absolute -inset-3 rounded-[2rem] bg-gradient-to-br from-brand-200/50 via-white to-orange-200/40 blur-xl" aria-hidden="true" />
             <div className="relative rounded-3xl border border-slate-200 bg-white p-5 shadow-xl shadow-slate-900/5 sm:p-6">
               <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1.5 text-xs font-bold text-red-800 ring-1 ring-inset ring-red-200">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  خطر مرتفع · 85/100
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700 ring-1 ring-inset ring-brand-100">
+                  <ScanLine className="h-3.5 w-3.5" />
+                  فحص حي من الخادم
                 </span>
                 <span className="text-[10px] font-semibold tracking-widest text-slate-400">
-                  نتيجة تجريبية
+                  بلا قوائم جاهزة
                 </span>
               </div>
 
-              <p
-                dir="ltr"
-                className="mt-4 truncate rounded-xl bg-slate-50 px-3 py-2.5 text-left font-mono text-[11px] text-slate-600 ring-1 ring-inset ring-slate-200"
-              >
-                stc.com.sa.verify-login.xyz/account
-              </p>
+              <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-center">
+                <p className="text-[11px] font-semibold text-slate-500">الرابط الذي تفحصه</p>
+                <p dir="ltr" className="mt-1 font-mono text-sm text-slate-400">
+                  https://…
+                </p>
+              </div>
 
-              <p className="mt-4 text-sm font-bold text-ink">توقّف قبل فتح الرابط.</p>
+              <p className="mt-4 text-sm font-bold text-ink">كل نتيجة تُبنى من الموقع نفسه.</p>
               <ul className="mt-3 space-y-2.5">
-                <li className="flex gap-2 text-xs leading-6 text-slate-600">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
-                  النطاق الحقيقي هو <span dir="ltr" className="font-mono">verify-login.xyz</span> وليس stc.com.sa.
-                </li>
-                <li className="flex gap-2 text-xs leading-6 text-slate-600">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
-                  اسم المضيف يحتوي نطاق stc.com.sa مدسوسًا قبل النطاق الحقيقي.
-                </li>
-                <li className="flex gap-2 text-xs leading-6 text-slate-600">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
-                  النطاق لا يُحل عبر DNS، والمسار يوحي بحساب أو تسجيل دخول.
-                </li>
+                {[
+                  "DNS والسجل وعمر النطاق من مصادر حية",
+                  "شهادة TLS والتحويلات وترويسات الحماية",
+                  "المحتوى والنماذج وتمويه الزوار",
+                  "مصادر تهديد عامة عند توفرها",
+                ].map((item) => (
+                  <li key={item} className="flex gap-2 text-xs leading-6 text-slate-600">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
+                    {item}
+                  </li>
+                ))}
               </ul>
 
               <div className="mt-4 rounded-xl border border-brand-100 bg-brand-50/70 p-3">
-                <p className="text-[11px] font-bold text-brand-800">ماذا تفعل الآن؟</p>
+                <p className="text-[11px] font-bold text-brand-800">لا نطاقات محفوظة مسبقًا</p>
                 <p className="mt-1 text-[11px] leading-6 text-brand-900/80">
-                  لا تدخل بياناتك. افتح تطبيق stc الرسمي بنفسك، أو اكتب النطاق يدويًا.
+                  لا قائمة بيضاء أو سوداء. نفحص ما يجيب به الموقع الآن، ونشرح
+                  الأدلة التي بنينا عليها الحكم.
                 </p>
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                <span className="text-[10px] text-slate-400">فحص حي · نطاق مدسوس · مصادر تهديد</span>
+                <span className="text-[10px] text-slate-400">DNS · RDAP · TLS · المحتوى · التهديدات</span>
                 <Link
                   href="/scan"
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"
@@ -200,8 +199,8 @@ export default function HomePage() {
       <section className="border-b border-slate-200 bg-white">
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-4 px-4 py-6 sm:px-6 lg:grid-cols-4">
           {[
-            ["3", "دروس قصيرة جاهزة"],
-            ["40+", "نطاقًا رسميًا موثقًا"],
+            ["6", "فئات تقييم حية"],
+            ["0", "قوائم نطاقات محفوظة"],
             ["0", "تسجيل مطلوب"],
             ["100%", "عربي وRTL"],
           ].map(([value, label]) => (
