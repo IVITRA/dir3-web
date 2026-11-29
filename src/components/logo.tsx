@@ -1,17 +1,39 @@
 "use client";
 
-import { ShieldCheck } from "lucide-react";
+import Image from "next/image";
 import { useLanguage } from "./language-provider";
 
-export function Logo({ compact = false }: { compact?: boolean }) {
+export function Logo({
+  compact = false,
+  full = false,
+}: {
+  compact?: boolean;
+  full?: boolean;
+}) {
   const { lang } = useLanguage();
   const isFr = lang === "fr";
 
+  if (full) {
+    return (
+      <Image
+        src="/brand/logo.png"
+        alt={isFr ? "Dir3 — دِرع" : "دِرع — Dir3"}
+        width={121}
+        height={219}
+        className="h-24 w-auto"
+      />
+    );
+  }
+
   return (
     <span className="inline-flex items-center gap-2.5">
-      <span className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm shadow-brand-900/20 ring-1 ring-inset ring-white/20">
-        <ShieldCheck className="h-5 w-5" strokeWidth={2.2} />
-      </span>
+      <Image
+        src="/brand/logo-mark.png"
+        alt=""
+        width={131}
+        height={144}
+        className="h-10 w-auto"
+      />
       <span className="leading-none">
         <span className="block text-xl font-extrabold tracking-tight text-ink">
           {isFr ? "Dir3" : "دِرع"}

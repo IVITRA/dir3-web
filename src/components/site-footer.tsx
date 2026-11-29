@@ -28,7 +28,7 @@ export function SiteFooter() {
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         <div className="grid gap-10 md:grid-cols-4">
           <div className="md:col-span-2">
-            <Logo />
+            <Logo full />
             <p className="mt-4 max-w-md text-sm leading-7 text-slate-600">
               {pick(
                 lang,
