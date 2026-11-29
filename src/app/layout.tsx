@@ -45,7 +45,7 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s | ${brandName}`,
     },
     description,
-    applicationName: brandName,
+    applicationName: "BOUCLIER",
     keywords: [
       "cybersécurité",
       "analyse de lien",
@@ -93,7 +93,7 @@ export async function generateMetadata(): Promise<Metadata> {
     appleWebApp: {
       capable: true,
       statusBarStyle: "default",
-      title: brandName,
+      title: "BOUCLIER",
     },
     formatDetection: {
       telephone: false,

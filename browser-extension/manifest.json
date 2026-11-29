@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "دِرع — Bouclier",
-  "short_name": "دِرع",
+  "name": "BOUCLIER",
+  "short_name": "BOUCLIER",
   "version": "2.0.0",
   "description": "افحص كل موقع قبل فتحه مع دِرع. حماية تلقائية من التصيّد والروابط المشبوهة، بواجهة عربية وفرنسية.",
   "minimum_chrome_version": "120",
@@ -27,7 +27,7 @@
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png"
     },
-    "default_title": "دِرع — فحص الروابط"
+    "default_title": "BOUCLIER"
   },
   "icons": {
     "16": "icons/icon-16.png",
