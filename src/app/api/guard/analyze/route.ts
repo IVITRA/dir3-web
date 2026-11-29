@@ -302,8 +302,8 @@ export async function POST(request: Request) {
     generationConfig,
   };
 
-  // نحاول مرتين: الأعطال العابرة من Gemini حدثت فعلًا وكانت تظهر
-  // للمستخدم كتعذّر تحقق. مهلة كل محاولة 12 ثانية لتبقى داخل حدود الدالة.
+  // ثلاث محاولات بمهلة 8 ثوانٍ: أكثر الردود تصل في 1–3 ثوانٍ، أما الرد
+  // المعلّق فيُقطع سريعًا بدل أن يستهلك 25 ثانية ويظهر كتعذّر تحقق.
   const callGemini = () =>
     fetch(endpoint, {
       method: "POST",
@@ -312,22 +312,22 @@ export async function POST(request: Request) {
         "x-goog-api-key": apiKey,
       },
       body: JSON.stringify(geminiBody),
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(8_000),
       cache: "no-store",
     });
 
   let response: Response | null = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       const candidate = await callGemini();
       response = candidate;
       // 5xx عابرة فعلًا. أما 429 فحدّ حصة دقيقة، وإعادته الفورية
       // تستهلك الحصة مرتين دون فائدة.
-      if (candidate.status < 500 || attempt === 1) break;
+      if (candidate.status < 500 || attempt === 2) break;
       console.warn("guard_gemini_retry", candidate.status);
     } catch (error) {
       console.warn("guard_gemini_unreachable", attempt, String(error));
-      if (attempt === 1) break;
+      if (attempt === 2) break;
     }
   }
 
@@ -425,6 +425,12 @@ export async function POST(request: Request) {
     );
   }
 
+  // النص البديل يجب أن يطابق الحكم: لا نكتب تحذير احتيال لصفحة سليمة.
+  const suspicious =
+    analysis.data.scam ||
+    analysis.data.risk === "high" ||
+    analysis.data.risk === "medium";
+
   return NextResponse.json(
     {
       ok: true,
@@ -433,29 +439,47 @@ export async function POST(request: Request) {
         sentence: ensureLanguage(
           analysis.data.sentence,
           lang,
-          pick(
-            lang,
-            "Cette page présente des signes de tentative de fraude.",
-            "هذه الشاشة تعرض إشارات تشبه محاولة الاحتيال.",
-          ),
+          suspicious
+            ? pick(
+                lang,
+                "Cette page présente des signes de tentative de fraude.",
+                "هذه الشاشة تعرض إشارات تشبه محاولة الاحتيال.",
+              )
+            : pick(
+                lang,
+                "Aucun signe d'arnaque détecté sur cette capture.",
+                "لم نرَ إشارات احتيال على هذه الشاشة.",
+              ),
         ),
         reason: ensureLanguage(
           analysis.data.reason,
           lang,
-          pick(
-            lang,
-            "La capture présente des signes de tentative de fraude.",
-            "تظهر على الشاشة إشارات طلب بيانات أو دفع مصحوبة بإلحاح.",
-          ),
+          suspicious
+            ? pick(
+                lang,
+                "La capture présente des signes de tentative de fraude.",
+                "تظهر على الشاشة إشارات طلب بيانات أو دفع مصحوبة بإلحاح.",
+              )
+            : pick(
+                lang,
+                "La capture semble normale : aucun indice de fraude.",
+                "تبدو الشاشة طبيعية: لا طلب بيانات ولا دفع مشبوه.",
+              ),
         ),
         action: ensureLanguage(
           analysis.data.action,
           lang,
-          pick(
-            lang,
-            "Ne saisissez aucune donnée et vérifiez l'organisme via son canal officiel.",
-            "لا تُدخل أي بيانات، وتحقق من الجهة عبر قناتها الرسمية.",
-          ),
+          suspicious
+            ? pick(
+                lang,
+                "Ne saisissez aucune donnée et vérifiez l'organisme via son canal officiel.",
+                "لا تُدخل أي بيانات، وتحقق من الجهة عبر قناتها الرسمية.",
+              )
+            : pick(
+                lang,
+                "Continuez normalement, mais vérifiez l'adresse du site avant toute saisie.",
+                "يمكنك المتابعة، لكن راجع عنوان الموقع قبل إدخال أي بيانات.",
+              ),
         ),
         confidence: Math.round(analysis.data.confidence),
         source: "gemini",
