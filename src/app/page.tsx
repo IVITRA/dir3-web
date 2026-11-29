@@ -125,54 +125,6 @@ export default async function HomePage() {
     },
   ];
 
-  const pricing = [
-    {
-      name: "Bouclier",
-      price: pick(lang, "Gratuit", "مجانًا"),
-      per: "",
-      tagline: pick(lang, "Pour une personne.", "لشخص واحد."),
-      features: [
-        pick(lang, "Analyse de liens illimitée", "فحص روابط بلا حدود"),
-        pick(lang, "Protection d'écran en direct", "حماية الشاشة المباشرة"),
-        pick(lang, "Lecture de QR codes", "مسح رموز QR"),
-        pick(lang, "Leçons et plan Secours", "الدروس ومسار الإنقاذ"),
-      ],
-      cta: pick(lang, "Commencer", "ابدأ الآن"),
-      href: "/scan",
-      featured: false,
-    },
-    {
-      name: "Bouclier Pro",
-      price: pick(lang, "29 DH", "٢٩ د.م."),
-      per: pick(lang, "/ mois", "/ شهر"),
-      tagline: pick(lang, "Pour les familles et les indépendants.", "للعائلات والمهنيين."),
-      features: [
-        pick(lang, "Tout le plan gratuit", "كل ما في الخطة المجانية"),
-        pick(lang, "Extension navigateur : alerte avant l'ouverture", "إضافة المتصفح: تنبيه قبل الفتح"),
-        pick(lang, "Historique chiffré sur 5 appareils", "سجل مشفّر على ٥ أجهزة"),
-        pick(lang, "Analyse prioritaire, réponse en moins de 2 s", "أولوية تحليل، ردّ أقل من ثانيتين"),
-      ],
-      cta: pick(lang, "Demander un accès", "اطلب وصولًا"),
-      href: "/about",
-      featured: true,
-    },
-    {
-      name: "Bouclier Teams",
-      price: pick(lang, "Sur devis", "حسب الطلب"),
-      per: "",
-      tagline: pick(lang, "Pour les entreprises, écoles et associations.", "للشركات والمدارس والجمعيات."),
-      features: [
-        pick(lang, "Tableau de bord administrateur", "لوحة إدارة مركزية"),
-        pick(lang, "Politiques et listes internes", "سياسات وقوائم داخلية"),
-        pick(lang, "Rapports mensuels et export", "تقارير شهرية وتصدير"),
-        pick(lang, "Accompagnement et formation", "مواكبة وتدريب الفرق"),
-      ],
-      cta: pick(lang, "Parler à l'équipe", "تحدّث مع الفريق"),
-      href: "/about",
-      featured: false,
-    },
-  ];
-
   const faq = [
     {
       q: pick(lang, "Conservez-vous les liens que j'analyse ?", "هل تحفظون الروابط التي أفحصها؟"),
@@ -540,72 +492,6 @@ export default async function HomePage() {
             </table>
           </div>
         </div>
-      </section>
-
-      {/* Pricing */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-700">
-            {pick(lang, "Tarifs", "الأسعار")}
-          </p>
-          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-            {pick(lang, "Commencez gratuitement. Payez quand vous protégez d'autres.", "ابدأ مجانًا. وادفع حين تحمي غيرك.")}
-          </h2>
-        </div>
-
-        <div className="mt-10 grid gap-4 lg:grid-cols-3">
-          {pricing.map((plan) => (
-            <div
-              key={plan.name}
-              className={`relative flex flex-col rounded-3xl border p-6 ${
-                plan.featured
-                  ? "border-brand-300 bg-white shadow-xl shadow-brand-900/10 ring-1 ring-brand-100"
-                  : "border-slate-200 bg-white"
-              }`}
-            >
-              {plan.featured && (
-                <span className="absolute -top-3 start-6 rounded-full bg-brand-600 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-white">
-                  {pick(lang, "Le plus choisi", "الأكثر اختيارًا")}
-                </span>
-              )}
-              <p className="text-sm font-extrabold uppercase tracking-[0.1em] text-slate-500">{plan.name}</p>
-              <p className="mt-3 flex items-baseline gap-1">
-                <span className="text-3xl font-extrabold tracking-tight text-ink">{plan.price}</span>
-                {plan.per && <span className="text-xs font-semibold text-slate-500">{plan.per}</span>}
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-500">{plan.tagline}</p>
-
-              <ul className="mt-5 flex-1 space-y-2.5">
-                {plan.features.map((feature) => (
-                  <li key={feature} className="flex gap-2 text-xs leading-6 text-slate-700">
-                    <CheckCircle2 className="mt-1 h-3.5 w-3.5 shrink-0 text-brand-600" />
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-
-              <Link
-                href={plan.href}
-                className={`mt-6 inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-                  plan.featured
-                    ? "bg-brand-600 text-white hover:bg-brand-700"
-                    : "border border-slate-200 bg-slate-50 text-ink hover:bg-white"
-                }`}
-              >
-                {plan.cta}
-                <ArrowRight className="h-4 w-4 rtl:rotate-180" />
-              </Link>
-            </div>
-          ))}
-        </div>
-
-        <p className="mt-5 text-center text-[11px] font-medium text-slate-400">
-          {pick(
-            lang,
-            "Tarifs d'essai illustratifs pour la démonstration : aucun paiement n'est demandé.",
-            "أسعار إرشادية لنسخة العرض: لا يُطلب أي دفع.",
-          )}
-        </p>
       </section>
 
       {/* Privacy promise */}
