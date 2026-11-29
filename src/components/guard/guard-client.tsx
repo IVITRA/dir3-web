@@ -1047,7 +1047,7 @@ export function GuardClient() {
                 <h2 className="mt-1 text-xl font-bold text-ink sm:text-2xl">
                   {pick(
                     lang,
-                    "Partagez votre écran, Dir3 veille",
+                    "Partagez votre écran, Bouclier veille",
                     "شارك شاشتك، ودِرع يراقب",
                   )}
                 </h2>
