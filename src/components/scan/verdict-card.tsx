@@ -11,7 +11,6 @@ import {
   Eye,
   FileWarning,
   Fingerprint,
-  Globe,
   HelpCircle,
   Info,
   Lock,
@@ -37,6 +36,7 @@ import {
 import { localizeScanResponse } from "@/lib/scan/localize";
 import { useLanguage } from "@/components/language-provider";
 import { pick, type Lang } from "@/lib/i18n";
+import { UrlXRay } from "./url-x-ray";
 
 const styles = {
   high_risk: {
@@ -125,7 +125,11 @@ function formatAge(days: number | undefined, lang: Lang) {
     return pick(lang, `${months} mois`, `${months} شهرًا`);
   }
   const years = Math.floor(days / 365);
-  return pick(lang, `${years} an(s)`, `${years} سنة`);
+  return pick(
+    lang,
+    `${years} ${years > 1 ? "ans" : "an"}`,
+    `${years} سنة`,
+  );
 }
 
 function formatCertificateDate(value: string | undefined, lang: Lang) {
@@ -242,10 +246,15 @@ function ReasonItem({
 
 interface VerdictCardProps {
   result: ScanResponse;
+  url?: string;
   onShare: () => void;
 }
 
-export function VerdictCard({ result: rawResult, onShare }: VerdictCardProps) {
+export function VerdictCard({
+  result: rawResult,
+  url,
+  onShare,
+}: VerdictCardProps) {
   const { lang } = useLanguage();
   const result = lang === "fr" ? localizeScanResponse(rawResult, "fr") : rawResult;
 
@@ -356,12 +365,6 @@ export function VerdictCard({ result: rawResult, onShare }: VerdictCardProps) {
 
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1.5">
-                <Globe className="h-3.5 w-3.5" />
-                <span dir="ltr" className="font-mono">
-                  {result.domain}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5" />
                 {formatDate(result.checkedAt, lang)}
               </span>
@@ -408,6 +411,13 @@ export function VerdictCard({ result: rawResult, onShare }: VerdictCardProps) {
             </div>
           </div>
         </div>
+
+        <UrlXRay
+          key={url || result.urlHash}
+          url={url}
+          result={result}
+          lang={lang}
+        />
 
         <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           {evidenceTiles.map((tile) => (

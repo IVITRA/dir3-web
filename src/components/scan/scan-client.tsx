@@ -85,6 +85,7 @@ export function ScanClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanResponse | null>(null);
+  const [scannedUrl, setScannedUrl] = useState("");
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [showQr, setShowQr] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -172,6 +173,7 @@ export function ScanClient({
       }
 
       setResult(data);
+      setScannedUrl(value);
       saveHistory(data);
     } catch {
       setError(
@@ -427,7 +429,11 @@ export function ScanClient({
 
       {result && !loading && (
         <>
-          <VerdictCard result={result} onShare={() => void shareResult()} />
+          <VerdictCard
+            result={result}
+            url={scannedUrl}
+            onShare={() => void shareResult()}
+          />
           {copied && (
             <p className="mt-2 text-center text-xs font-medium text-emerald-700">
               {pick(lang, "Alerte copiée.", "تم نسخ التحذير.")}
@@ -448,6 +454,7 @@ export function ScanClient({
               onClick={() => {
                 persistHistory([]);
                 setResult(null);
+                setScannedUrl("");
               }}
               className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition hover:text-red-600"
             >
