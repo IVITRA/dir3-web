@@ -179,6 +179,8 @@ function translateReasonText(reason: ScanReason): string {
     case "no_https":
     case "plain_http":
       return "La page finale est servie en HTTP non chiffré.";
+    case "private_redirect":
+      return "Le site renvoie le visiteur vers une adresse locale ou privée au lieu d'afficher la page — comportement typique pour masquer le contenu aux analyseurs.";
     case "tls_error": {
       const idx = text.indexOf(":");
       const detail = idx >= 0 ? text.slice(idx + 1).trim() : "";

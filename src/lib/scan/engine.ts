@@ -9,7 +9,6 @@ import {
 } from "./net";
 import { collectLiveEvidence, type LiveEvidence } from "./live";
 import { detectBrandLookalike, type BrandLookalike } from "./brand-watch";
-import { ScanInputError } from "./errors";
 import { localizeScanResponse } from "./localize";
 import { detectPressurePhrases } from "./arabic-pressure";
 import type { Lang } from "../i18n";
@@ -1583,14 +1582,20 @@ export async function analyzeUrl(
 
   const evidence = await collectLiveEvidence(input, options);
 
+  const collector = new Collector();
+
+  // لا نتبع العنوان الداخلي أبدًا (حماية SSRF)، لكننا لا نُسقط الفحص كله:
+  // نطاق عام يحوّل الزائر إلى 127.0.0.1 أو شبكة داخلية يفعل ذلك غالبًا
+  // لإخفاء الصفحة عن الفاحصين، وهو بذاته مؤشر يستحق التسجيل.
   if (evidence.http?.error && /داخلي|خاص/.test(evidence.http.error)) {
-    throw new ScanInputError(
-      "private_host",
-      "لا نفحص العناوين المحلية أو الخاصة أو التحويلات إليها لأسباب أمنية.",
+    collector.add(
+      "private_redirect",
+      "transport",
+      "high",
+      20,
+      "الموقع يوجّه الفحص إلى عنوان داخلي أو خاص بدل عرض الصفحة، وهو سلوك يُستخدم لإخفاء المحتوى عن الفحص.",
     );
   }
-
-  const collector = new Collector();
 
   let finalSignals: ReturnType<typeof collectUrlSignals> | null = null;
 
