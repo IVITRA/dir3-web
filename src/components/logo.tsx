@@ -39,7 +39,7 @@ export function Logo({
           {isFr ? "Dir3" : "دِرع"}
         </span>
         {!compact && (
-          <span className="mt-1 block text-[10px] font-semibold tracking-[0.2em] text-slate-400">
+          <span className="mt-1 hidden text-[10px] font-semibold tracking-[0.2em] text-slate-400 sm:block">
             {isFr ? "دِرع · BOUCLIER" : "DIR3"}
           </span>
         )}
