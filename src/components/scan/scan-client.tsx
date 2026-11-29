@@ -14,9 +14,11 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { ScanApiResponse, ScanResponse, Verdict } from "@/lib/scan/types";
-import { verdictLabels } from "@/lib/scan/types";
+import { getVerdictLabel } from "@/lib/scan/types";
 import { VerdictCard } from "./verdict-card";
 import { QrScanner } from "./qr-scanner";
+import { useLanguage } from "@/components/language-provider";
+import { pick, type Lang } from "@/lib/i18n";
 
 const HISTORY_KEY = "dir3_scan_history_v1";
 
@@ -35,9 +37,9 @@ const historyTone: Record<Verdict, string> = {
   unknown: "bg-slate-50 text-slate-600 ring-slate-200",
 };
 
-function formatDate(value: string) {
+function formatDate(value: string, lang: Lang) {
   try {
-    return new Intl.DateTimeFormat("ar-SA", {
+    return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA" : "fr-FR", {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date(value));
@@ -72,6 +74,7 @@ function loadHistory(): HistoryItem[] {
 }
 
 export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
+  const { lang } = useLanguage();
   const [url, setUrl] = useState(initialUrl);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +94,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
     try {
       window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
     } catch {
-      // التخزين المحلي قد يكون معطّلًا
+      // localStorage disabled
     }
   };
 
@@ -115,7 +118,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
     const value = (input ?? url).trim();
 
     if (!value) {
-      setError("أدخل رابطًا أولًا.");
+      setError(pick(lang, "Collez ou saisissez un lien d'abord.", "أدخل رابطًا أولًا."));
       return;
     }
 
@@ -128,7 +131,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
       const response = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: value }),
+        body: JSON.stringify({ url: value, lang }),
       });
 
       const data = (await response.json()) as ScanApiResponse;
@@ -137,7 +140,11 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
         setError(
           "message" in data && data.message
             ? data.message
-            : "تعذّر الفحص. حاول مرة أخرى.",
+            : pick(
+                lang,
+                "Impossible de terminer l'analyse. Réessayez.",
+                "تعذّر الفحص. حاول مرة أخرى.",
+              ),
         );
         return;
       }
@@ -145,7 +152,13 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
       setResult(data);
       saveHistory(data);
     } catch {
-      setError("تعذّر الاتصال بالخادم. تحقق من الشبكة وحاول مرة أخرى.");
+      setError(
+        pick(
+          lang,
+          "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
+          "تعذّر الاتصال بالخادم. تحقق من الشبكة وحاول مرة أخرى.",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -165,22 +178,32 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
         setUrl(text.trim());
         setError(null);
       } else {
-        setError("الحافظة فارغة.");
+        setError(pick(lang, "Le presse-papiers est vide.", "الحافظة فارغة."));
       }
     } catch {
-      setError("لم نتمكن من قراءة الحافظة. الصق الرابط يدويًا.");
+      setError(
+        pick(
+          lang,
+          "Impossible de lire le presse-papiers. Collez le lien manuellement.",
+          "لم نتمكن من قراءة الحافظة. الصق الرابط يدويًا.",
+        ),
+      );
     }
   };
 
   const shareResult = async () => {
     if (!result) return;
 
-    const text = `دِرع: ${verdictLabels[result.verdict]} — ${result.domain}. افحص أي رابط قبل فتحه.`;
+    const text = pick(
+      lang,
+      `Dir3 : ${getVerdictLabel(result.verdict, "fr")} — ${result.domain}. Vérifiez tout lien avant de l'ouvrir.`,
+      `دِرع: ${getVerdictLabel(result.verdict, "ar")} — ${result.domain}. افحص أي رابط قبل فتحه.`,
+    );
 
     try {
       if (navigator.share) {
         await navigator.share({
-          title: "دِرع",
+          title: pick(lang, "Dir3", "دِرع"),
           text,
           url: window.location.href,
         });
@@ -190,7 +213,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
         window.setTimeout(() => setCopied(false), 2000);
       }
     } catch {
-      // أغلق المستخدم نافذة المشاركة
+      // share cancelled
     }
   };
 
@@ -205,10 +228,14 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
         >
           <label htmlFor="url" className="flex items-center gap-2 text-sm font-bold text-ink">
             <Link2 className="h-4 w-4 text-brand-600" />
-            الرابط المشبوه
+            {pick(lang, "Lien à vérifier", "الرابط المشبوه")}
           </label>
           <p id="url-help" className="mt-1 text-xs leading-6 text-slate-500">
-            الصق الرابط كما وصل إليك. لا تفتحه قبل الفحص.
+            {pick(
+              lang,
+              "Collez le lien tel que reçu. Ne l'ouvrez pas avant l'analyse.",
+              "الصق الرابط كما وصل إليك. لا تفتحه قبل الفحص.",
+            )}
           </p>
 
           <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
@@ -226,7 +253,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
                 onChange={(event) => setUrl(event.target.value)}
                 aria-describedby="url-help"
                 placeholder="https://example.com"
-                className="h-14 w-full rounded-2xl border border-slate-300 bg-slate-50 pe-11 ps-4 text-left font-mono text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-100"
+                className="h-14 w-full rounded-2xl border border-slate-300 bg-slate-50 pe-4 ps-11 text-left font-mono text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-100"
               />
             </div>
 
@@ -238,12 +265,12 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  جاري الفحص...
+                  {pick(lang, "Analyse en cours...", "جاري الفحص...")}
                 </>
               ) : (
                 <>
                   <ScanLine className="h-4 w-4" />
-                  افحص الرابط
+                  {pick(lang, "Analyser le lien", "افحص الرابط")}
                 </>
               )}
             </button>
@@ -257,7 +284,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             <QrCode className="h-4 w-4" />
-            مسح QR
+            {pick(lang, "Scanner QR", "مسح QR")}
           </button>
           <button
             type="button"
@@ -265,15 +292,17 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             <Clipboard className="h-4 w-4" />
-            لصق
+            {pick(lang, "Coller", "لصق")}
           </button>
         </div>
 
         <p className="mt-4 flex items-start gap-2 text-[11px] leading-6 text-slate-500">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" />
-          نفتح الموقع حيًا من خادم دِرع ونفحص DNS والسجل والشهادات والمحتوى
-          ومصادر تهديد عامة. لا نحفظ الرابط كاملًا، ولا تفحص روابط تحتوي رموز
-          دخول أو بيانات شخصية.
+          {pick(
+            lang,
+            "Dir3 inspecte le site depuis son serveur isolé (DNS, registre, certificats, contenu et sources publiques). Aucune URL complète n'est enregistrée ; n'analysez pas de liens contenant des jetons privés.",
+            "نفتح الموقع حيًا من خادم دِرع ونفحص DNS والسجل والشهادات والمحتوى ومصادر تهديد عامة. لا نحفظ الرابط كاملًا، ولا تفحص روابط تحتوي رموز دخول أو بيانات شخصية.",
+          )}
         </p>
       </section>
 
@@ -282,28 +311,50 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
           <div className="flex items-center gap-3">
             <Loader2 className="h-5 w-5 animate-spin text-brand-600" />
             <div>
-              <p className="text-sm font-bold text-ink">نفحص الموقع حيًا الآن...</p>
+              <p className="text-sm font-bold text-ink">
+                {pick(lang, "Inspection du site en direct...", "نفحص الموقع حيًا الآن...")}
+              </p>
               <p className="text-xs text-slate-500">
-                قد يستغرق حتى 15 ثانية حسب استجابة الموقع.
+                {pick(
+                  lang,
+                  "Cela peut prendre quelques secondes selon la réponse du serveur distant.",
+                  "قد يستغرق بضع ثوانٍ حسب استجابة الموقع.",
+                )}
               </p>
             </div>
           </div>
           <ul className="mt-5 space-y-2.5 text-sm text-slate-600">
             <li className="flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
-              نستعلم DNS ونسجل النطاق والشهادات
+              {pick(
+                lang,
+                "Interrogation DNS, registre RDAP et certificats",
+                "نستعلم DNS وسجل النطاق والشهادات",
+              )}
             </li>
             <li className="flex items-center gap-2 text-slate-400">
               <span className="h-4 w-4 rounded-full border border-slate-300" />
-              نفتح الصفحة ونحلل النماذج والتحويلات
+              {pick(
+                lang,
+                "Inspection de la page, des formulaires et des redirections",
+                "نفتح الصفحة ونحلل النماذج والتحويلات",
+              )}
             </li>
             <li className="flex items-center gap-2 text-slate-400">
               <span className="h-4 w-4 rounded-full border border-slate-300" />
-              نقارن محتوى الزائر العادي بزاحف Googlebot
+              {pick(
+                lang,
+                "Comparaison visiteur standard / robot d'indexation",
+                "نقارن محتوى الزائر العادي بزاحف Googlebot",
+              )}
             </li>
             <li className="flex items-center gap-2 text-slate-400">
               <span className="h-4 w-4 rounded-full border border-slate-300" />
-              نجمع الأدلة ونحسب الدرجة
+              {pick(
+                lang,
+                "Agrégation des preuves et calcul du score",
+                "نجمع الأدلة ونحسب الدرجة",
+              )}
             </li>
           </ul>
         </section>
@@ -313,7 +364,9 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
         <div className="mt-6 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
-            <p className="font-bold">تعذّر إكمال الفحص</p>
+            <p className="font-bold">
+              {pick(lang, "Analyse interrompue", "تعذّر إكمال الفحص")}
+            </p>
             <p className="mt-1 leading-6">{error}</p>
           </div>
         </div>
@@ -324,7 +377,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
           <VerdictCard result={result} onShare={() => void shareResult()} />
           {copied && (
             <p className="mt-2 text-center text-xs font-medium text-emerald-700">
-              تم نسخ التحذير.
+              {pick(lang, "Alerte copiée.", "تم نسخ التحذير.")}
             </p>
           )}
         </>
@@ -335,7 +388,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
               <History className="h-4 w-4 text-brand-600" />
-              آخر الفحوصات
+              {pick(lang, "Analyses récentes", "آخر الفحوصات")}
             </h2>
             <button
               type="button"
@@ -346,7 +399,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
               className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition hover:text-red-600"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              مسح السجل
+              {pick(lang, "Effacer l'historique", "مسح السجل")}
             </button>
           </div>
 
@@ -364,20 +417,24 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
                     {item.domain}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    {formatDate(item.checkedAt)}
+                    {formatDate(item.checkedAt, lang)}
                   </p>
                 </div>
                 <span
                   className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${historyTone[item.verdict]}`}
                 >
-                  {verdictLabels[item.verdict]} · {item.score}
+                  {getVerdictLabel(item.verdict, lang)} · {item.score}
                 </span>
               </li>
             ))}
           </ul>
 
           <p className="mt-2 text-[11px] leading-6 text-slate-500">
-            نحفظ النطاق والنتيجة فقط، وليس الرابط كاملًا. يمكنك مسح السجل في أي وقت.
+            {pick(
+              lang,
+              "Seuls le domaine et le résultat sont conservés localement sur votre appareil.",
+              "نحفظ النطاق والنتيجة فقط في متصفحك، وليس الرابط كاملًا.",
+            )}
           </p>
         </section>
       )}
@@ -393,9 +450,9 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
       )}
 
       <p className="mt-8 text-center text-xs text-slate-500">
-        هل لديك سؤال عن النتيجة؟{" "}
+        {pick(lang, "Une question sur un résultat ?", "هل لديك سؤال عن النتيجة؟")}{" "}
         <Link href="/about#feedback" className="font-semibold text-brand-700 hover:underline">
-          أرسل ملاحظة
+          {pick(lang, "En savoir plus", "أرسل ملاحظة")}
         </Link>
       </p>
     </>

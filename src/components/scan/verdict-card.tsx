@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import {
   Activity,
@@ -27,10 +29,14 @@ import type {
   SignalSeverity,
 } from "@/lib/scan/types";
 import {
-  confidenceLabels,
-  severityLabels,
-  verdictLabels,
+  getCategoryLabel,
+  getConfidenceLabel,
+  getSeverityLabel,
+  getVerdictLabel,
 } from "@/lib/scan/types";
+import { localizeScanResponse } from "@/lib/scan/localize";
+import { useLanguage } from "@/components/language-provider";
+import { pick, type Lang } from "@/lib/i18n";
 
 const styles = {
   high_risk: {
@@ -40,8 +46,12 @@ const styles = {
     dot: "bg-red-600",
     ring: "#dc2626",
     icon: ShieldAlert,
-    banner: "لا تفتح هذا الرابط.",
-    sub: "الرابط يحمل إشارات خطر واضحة. لا تدخل بياناتك، وإذا فعلت فابدأ بتأمين حسابك.",
+    bannerFr: "N'ouvrez pas ce lien.",
+    bannerAr: "لا تفتح هذا الرابط.",
+    subFr:
+      "Ce lien présente des signaux de risque nets. Ne saisissez aucune donnée ; si c'est déjà fait, sécurisez votre compte.",
+    subAr:
+      "الرابط يحمل إشارات خطر واضحة. لا تدخل بياناتك، وإذا فعلت فابدأ بتأمين حسابك.",
   },
   suspicious: {
     badge: "bg-amber-100 text-amber-800 ring-amber-200",
@@ -50,8 +60,12 @@ const styles = {
     dot: "bg-amber-600",
     ring: "#d97706",
     icon: AlertTriangle,
-    banner: "توقّف قبل فتح الرابط.",
-    sub: "هناك إشارات تستدعي الحذر. تحقق من الجهة عبر قناتها الرسمية قبل أي خطوة.",
+    bannerFr: "Prudence avant d'ouvrir ce lien.",
+    bannerAr: "توقّف قبل فتح الرابط.",
+    subFr:
+      "Plusieurs signaux appellent à la vigilance. Vérifiez l'organisme via son canal officiel avant toute action.",
+    subAr:
+      "هناك إشارات تستدعي الحذر. تحقق من الجهة عبر قناتها الرسمية قبل أي خطوة.",
   },
   no_indicators: {
     badge: "bg-emerald-100 text-emerald-700 ring-emerald-200",
@@ -60,8 +74,12 @@ const styles = {
     dot: "bg-emerald-600",
     ring: "#059669",
     icon: ShieldCheck,
-    banner: "لم نجد مؤشرات خطر.",
-    sub: "هذا لا يعني أن الرابط آمن 100%. تأكد أن النطاق رسمي، ولا تدخل بياناتك إلا إذا كنت متأكدًا.",
+    bannerFr: "Aucun indicateur de risque détecté.",
+    bannerAr: "لم نجد مؤشرات خطر.",
+    subFr:
+      "Cela ne garantit pas une sécurité absolue. Vérifiez que le domaine est officiel avant de saisir des données.",
+    subAr:
+      "هذا لا يعني أن الرابط آمن بالكامل. تأكد أن النطاق رسمي، ولا تدخل بياناتك إلا إذا كنت متأكدًا.",
   },
   unknown: {
     badge: "bg-slate-100 text-slate-700 ring-slate-200",
@@ -70,8 +88,12 @@ const styles = {
     dot: "bg-slate-500",
     ring: "#64748b",
     icon: HelpCircle,
-    banner: "تعذّر التحقق بالكامل.",
-    sub: "لم نتمكن من استشارة مصادر كافية. لا تعتمد على النتيجة وحدها، وتعامل مع الرابط بحذر.",
+    bannerFr: "Vérification incomplète.",
+    bannerAr: "تعذّر التحقق بالكامل.",
+    subFr:
+      "Les sources interrogées n'ont pas fourni assez d'éléments. Restez prudent face à ce lien.",
+    subAr:
+      "لم نتمكن من استشارة مصادر كافية. لا تعتمد على النتيجة وحدها، وتعامل مع الرابط بحذر.",
   },
 } as const;
 
@@ -83,9 +105,9 @@ const severityTone: Record<SignalSeverity, string> = {
   info: "bg-slate-50 text-slate-500 ring-slate-200",
 };
 
-function formatDate(value: string) {
+function formatDate(value: string, lang: Lang) {
   try {
-    return new Intl.DateTimeFormat("ar-SA", {
+    return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA" : "fr-FR", {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date(value));
@@ -94,20 +116,24 @@ function formatDate(value: string) {
   }
 }
 
-function formatAge(days: number | undefined) {
-  if (days === undefined) return "غير معروف";
-  if (days < 1) return "أقل من يوم";
-  if (days < 30) return `${days} يومًا`;
-  if (days < 365) return `${Math.round(days / 30)} شهرًا`;
-  return `${Math.floor(days / 365)} سنة`;
+function formatAge(days: number | undefined, lang: Lang) {
+  if (days === undefined) return pick(lang, "Inconnu", "غير معروف");
+  if (days < 1) return pick(lang, "Moins d'un jour", "أقل من يوم");
+  if (days < 30) return pick(lang, `${days} j`, `${days} يومًا`);
+  if (days < 365) {
+    const months = Math.round(days / 30);
+    return pick(lang, `${months} mois`, `${months} شهرًا`);
+  }
+  const years = Math.floor(days / 365);
+  return pick(lang, `${years} an(s)`, `${years} سنة`);
 }
 
-function formatCertificateDate(value: string | undefined) {
+function formatCertificateDate(value: string | undefined, lang: Lang) {
   if (!value) return undefined;
   try {
-    return new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium" }).format(
-      new Date(value),
-    );
+    return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA" : "fr-FR", {
+      dateStyle: "medium",
+    }).format(new Date(value));
   } catch {
     return value;
   }
@@ -134,18 +160,18 @@ function sourceTone(source: ScanSource) {
   return "bg-slate-50 text-slate-500 ring-slate-200";
 }
 
-function sourceLabel(source: ScanSource) {
-  if (source.status === "hit") return "إشارة";
-  if (source.status === "clean") return "لا إشارة";
-  if (source.status === "error") return "تعذّر";
-  return "غير متاح";
+function sourceLabel(source: ScanSource, lang: Lang) {
+  if (source.status === "hit") return pick(lang, "Signal", "إشارة");
+  if (source.status === "clean") return pick(lang, "RAS", "لا إشارة");
+  if (source.status === "error") return pick(lang, "Erreur", "تعذّر");
+  return pick(lang, "Indispo.", "غير متاح");
 }
 
-function cloakingLabel(value: ScanResponse["details"]["cloaking"]) {
-  if (value === "same") return "مطابق";
-  if (value === "different") return "مختلف";
-  if (value === "blocked") return "محجوب";
-  return "غير معروف";
+function cloakingLabel(value: ScanResponse["details"]["cloaking"], lang: Lang) {
+  if (value === "same") return pick(lang, "Identique", "مطابق");
+  if (value === "different") return pick(lang, "Différent", "مختلف");
+  if (value === "blocked") return pick(lang, "Bloqué", "محجوب");
+  return pick(lang, "Inconnu", "غير معروف");
 }
 
 function cloakingTone(value: ScanResponse["details"]["cloaking"]) {
@@ -190,15 +216,23 @@ function EvidenceTile({
   );
 }
 
-function ReasonItem({ reason, dot }: { reason: ScanReason; dot: string }) {
+function ReasonItem({
+  reason,
+  dot,
+  lang,
+}: {
+  reason: ScanReason;
+  dot: string;
+  lang: Lang;
+}) {
   return (
     <li className="flex gap-2.5 text-sm leading-6 text-slate-700">
-      <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
+      <span className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
       <span className="min-w-0">
         <span
           className={`me-1.5 inline-flex -translate-y-px items-center rounded-full px-1.5 py-0.5 align-middle text-[10px] font-semibold ring-1 ring-inset ${severityTone[reason.severity]}`}
         >
-          {severityLabels[reason.severity]}
+          {getSeverityLabel(reason.severity, lang)}
         </span>
         {reason.text}
       </span>
@@ -211,7 +245,10 @@ interface VerdictCardProps {
   onShare: () => void;
 }
 
-export function VerdictCard({ result, onShare }: VerdictCardProps) {
+export function VerdictCard({ result: rawResult, onShare }: VerdictCardProps) {
+  const { lang } = useLanguage();
+  const result = lang === "fr" ? localizeScanResponse(rawResult, "fr") : rawResult;
+
   const style = styles[result.verdict];
   const Icon = style.icon;
   const circumference = 2 * Math.PI * 52;
@@ -222,12 +259,12 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
   const evidenceTiles = [
     {
       icon: CalendarDays,
-      label: "عمر النطاق",
-      value: formatAge(details.domainAgeDays),
+      label: pick(lang, "Âge du domaine", "عمر النطاق"),
+      value: formatAge(details.domainAgeDays, lang),
       hint: details.registrar
-        ? `المسجّل: ${details.registrar}`
+        ? `${pick(lang, "Registrar :", "المسجّل:")} ${details.registrar}`
         : details.domainAgeSource === "archive"
-          ? "من أرشيف الويب"
+          ? pick(lang, "Via archives web", "من أرشيف الويب")
           : undefined,
       tone:
         details.domainAgeDays !== undefined && details.domainAgeDays < 90
@@ -236,52 +273,55 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
     },
     {
       icon: Server,
-      label: "الاستضافة",
-      value: details.asn ?? details.ip ?? "غير معروف",
+      label: pick(lang, "Hébergement", "الاستضافة"),
+      value: details.asn ?? details.ip ?? pick(lang, "Inconnu", "غير معروف"),
       hint: details.asnHolder ?? details.ipCountry,
     },
     {
       icon: Lock,
-      label: "شهادة TLS",
+      label: pick(lang, "Certificat TLS", "شهادة TLS"),
       value: details.tlsOk
-        ? "سليمة"
+        ? pick(lang, "Valide", "سليمة")
         : details.tlsError
-          ? "غير سليمة"
+          ? pick(lang, "Invalide", "غير سليمة")
           : details.httpStatus !== undefined &&
               details.finalUrl?.startsWith("http:")
-            ? "HTTP فقط"
-            : "غير معروفة",
+            ? pick(lang, "HTTP uniquement", "HTTP فقط")
+            : pick(lang, "Inconnu", "غير معروفة"),
       hint: details.headerGrade
-        ? `ترويسات الحماية: ${details.headerGrade}`
+        ? `${pick(lang, "En-têtes :", "ترويسات الحماية:")} ${details.headerGrade}`
         : undefined,
       tone: details.tlsError ? "text-red-700" : undefined,
     },
     {
       icon: Activity,
-      label: "الاستجابة",
+      label: pick(lang, "Réponse HTTP", "الاستجابة"),
       value:
         details.httpStatus !== undefined
           ? `HTTP ${details.httpStatus}`
-          : "تعذّر الاتصال",
-      hint: redirectCount > 0 ? `${redirectCount} تحويل` : "بلا تحويلات",
+          : pick(lang, "Injoignable", "تعذّر الاتصال"),
+      hint:
+        redirectCount > 0
+          ? pick(lang, `${redirectCount} redirection(s)`, `${redirectCount} تحويل`)
+          : pick(lang, "Aucune redirection", "بلا تحويلات"),
       tone: details.httpStatus && details.httpStatus >= 400 ? "text-amber-700" : undefined,
     },
     {
       icon: Eye,
-      label: "التمويه (Cloaking)",
-      value: cloakingLabel(details.cloaking),
+      label: pick(lang, "Cloaking", "التمويه (Cloaking)"),
+      value: cloakingLabel(details.cloaking, lang),
       hint: details.cloakingDetail,
       tone: cloakingTone(details.cloaking),
     },
     {
       icon: Network,
-      label: "سجل الشهادات",
+      label: pick(lang, "Certificats publics", "سجل الشهادات"),
       value:
         details.certCount !== undefined
-          ? `${details.certCount} شهادة`
-          : "غير متاح",
+          ? pick(lang, `${details.certCount} cert.`, `${details.certCount} شهادة`)
+          : pick(lang, "Indisponible", "غير متاح"),
       hint: details.certOldestAt
-        ? `الأقدم: ${formatCertificateDate(details.certOldestAt)}`
+        ? `${pick(lang, "Plus ancien :", "الأقدم:")} ${formatCertificateDate(details.certOldestAt, lang)}`
         : undefined,
     },
   ];
@@ -299,19 +339,19 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
                 className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ring-1 ring-inset ${style.badge}`}
               >
                 <Icon className="h-4 w-4" />
-                {verdictLabels[result.verdict]}
+                {getVerdictLabel(result.verdict, lang)}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">
                 <Fingerprint className="h-3.5 w-3.5" />
-                فحص حي
+                {pick(lang, "Analyse en direct", "فحص حي")}
               </span>
             </div>
 
             <h2 className="mt-3 text-xl font-bold tracking-tight text-ink sm:text-2xl">
-              {style.banner}
+              {pick(lang, style.bannerFr, style.bannerAr)}
             </h2>
             <p className="mt-2 max-w-xl text-sm leading-7 text-slate-600">
-              {style.sub}
+              {pick(lang, style.subFr, style.subAr)}
             </p>
 
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -323,11 +363,17 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5" />
-                {formatDate(result.checkedAt)}
+                {formatDate(result.checkedAt, lang)}
               </span>
-              <span>{confidenceLabels[result.confidence]}</span>
+              <span>{getConfidenceLabel(result.confidence, lang)}</span>
               {details.probeCount !== undefined && (
-                <span>{details.probeCount} استعلامًا حيًا</span>
+                <span>
+                  {pick(
+                    lang,
+                    `${details.probeCount} requête(s) en direct`,
+                    `${details.probeCount} استعلامًا حيًا`,
+                  )}
+                </span>
               )}
             </div>
           </div>
@@ -356,7 +402,9 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-3xl font-bold text-ink">{result.score}</span>
-              <span className="text-[10px] font-medium text-slate-500">من 100</span>
+              <span className="text-[10px] font-medium text-slate-500">
+                {pick(lang, "sur 100", "من 100")}
+              </span>
             </div>
           </div>
         </div>
@@ -371,18 +419,22 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
               <AlertTriangle className={`h-4 w-4 ${style.accent}`} />
-              لماذا هذا الحكم؟
+              {pick(lang, "Pourquoi ce verdict ?", "لماذا هذا الحكم؟")}
             </h3>
 
             {result.reasons.length > 0 ? (
               <ul className="mt-3 space-y-2.5">
                 {result.reasons.map((reason) => (
-                  <ReasonItem key={reason.code} reason={reason} dot={style.dot} />
+                  <ReasonItem key={reason.code} reason={reason} dot={style.dot} lang={lang} />
                 ))}
               </ul>
             ) : (
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                لم نجد إشارات خطر في الأدلة الحية المتاحة. هذا لا يعني ضمان الأمان.
+                {pick(
+                  lang,
+                  "Aucun signal de risque relevé dans les sources disponibles. Cela ne garantit pas l'absence de danger.",
+                  "لم نجد إشارات خطر في الأدلة الحية المتاحة. هذا لا يعني ضمان الأمان.",
+                )}
               </p>
             )}
 
@@ -394,7 +446,7 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset ${sourceTone(source)}`}
                 >
                   {source.label}
-                  <span className="opacity-60">· {sourceLabel(source)}</span>
+                  <span className="opacity-60">· {sourceLabel(source, lang)}</span>
                 </span>
               ))}
             </div>
@@ -403,7 +455,7 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
               <CheckCircle2 className="h-4 w-4 text-brand-600" />
-              ماذا تفعل الآن؟
+              {pick(lang, "Que faire maintenant ?", "ماذا تفعل الآن؟")}
             </h3>
             <ol className="mt-3 space-y-3">
               {result.actions.map((action, index) => (
@@ -422,7 +474,7 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-brand-700"
               >
                 <BookOpen className="h-4 w-4" />
-                تعلّم كيف تفحص رابطًا
+                {pick(lang, "Leçon recommandée", "تعلّم كيف تفحص رابطًا")}
               </Link>
               <button
                 type="button"
@@ -430,7 +482,7 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 <Share2 className="h-4 w-4" />
-                شارك التحذير
+                {pick(lang, "Partager l'alerte", "شارك التحذير")}
               </button>
             </div>
           </div>
@@ -440,7 +492,7 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
               <Activity className="h-4 w-4 text-brand-600" />
-              توزيع الدرجة حسب الفئة
+              {pick(lang, "Répartition par catégorie", "توزيع الدرجة حسب الفئة")}
             </h3>
             <ul className="mt-3 space-y-2.5">
               {result.breakdown.map((category) => {
@@ -462,7 +514,7 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
                   <li key={category.key}>
                     <div className="flex items-center justify-between gap-3 text-[11px]">
                       <span className="font-medium text-slate-600">
-                        {category.label}
+                        {getCategoryLabel(category.key, lang)}
                       </span>
                       <span className="font-mono text-slate-500">
                         {category.points}/{category.max}
@@ -482,7 +534,11 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
             {result.trust.reasons.length > 0 && (
               <div className="mt-4 rounded-xl bg-emerald-50/70 p-3 ring-1 ring-inset ring-emerald-100">
                 <p className="text-[11px] font-bold text-emerald-800">
-                  عوامل ثقة خفّضت النتيجة ({result.trust.points} نقطة)
+                  {pick(
+                    lang,
+                    `Signaux de confiance (${result.trust.points} pts)`,
+                    `عوامل ثقة خفّضت النتيجة (${result.trust.points} نقطة)`,
+                  )}
                 </p>
                 <ul className="mt-1.5 space-y-1 text-[11px] leading-5 text-emerald-900/80">
                   {result.trust.reasons.slice(0, 5).map((reason) => (
@@ -496,53 +552,53 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
               <FileWarning className="h-4 w-4 text-brand-600" />
-              ما الذي فحصناه؟
+              {pick(lang, "Éléments détectés sur la page", "ما الذي فحصناه؟")}
             </h3>
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
               <div>
-                <dt className="text-slate-500">النماذج</dt>
+                <dt className="text-slate-500">{pick(lang, "Formulaires", "النماذج")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
-                  {details.forms} نموذج
+                  {details.forms}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">كلمات المرور</dt>
+                <dt className="text-slate-500">{pick(lang, "Mots de passe", "كلمات المرور")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
                   {details.passwordForms}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">بطاقات الدفع</dt>
+                <dt className="text-slate-500">{pick(lang, "Cartes bancaires", "بطاقات الدفع")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
                   {details.cardForms}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">رموز التحقق</dt>
+                <dt className="text-slate-500">{pick(lang, "Codes OTP", "رموز التحقق")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
                   {details.otpForms}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">عبارات الاسترداد</dt>
+                <dt className="text-slate-500">{pick(lang, "Phrases de récupération", "عبارات الاسترداد")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
                   {details.seedForms}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">نماذج خارجية</dt>
+                <dt className="text-slate-500">{pick(lang, "Formulaires externes", "نماذج خارجية")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
                   {details.crossOriginForms}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">إطارات مخفية</dt>
+                <dt className="text-slate-500">{pick(lang, "Iframes cachées", "إطارات مخفية")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
                   {details.hiddenIframes}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">ملفات تنزيل</dt>
+                <dt className="text-slate-500">{pick(lang, "Téléchargements", "ملفات تنزيل")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
                   {details.downloadLinks}
                 </dd>
@@ -551,7 +607,8 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
 
             {details.obfuscation.length > 0 && (
               <p className="mt-3 rounded-xl bg-amber-50 p-2.5 text-[11px] leading-5 text-amber-900 ring-1 ring-inset ring-amber-100">
-                جافاسكربت مشوّش: {details.obfuscation.join("، ")}
+                {pick(lang, "JavaScript obfusqué :", "جافاسكربت مشوّش:")}{" "}
+                {details.obfuscation.join(", ")}
               </p>
             )}
           </div>
@@ -570,70 +627,70 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
 
         <details className="mt-5 rounded-2xl border border-slate-200 bg-white p-4">
           <summary className="cursor-pointer text-sm font-semibold text-slate-700">
-            تفاصيل تقنية
+            {pick(lang, "Détails techniques", "تفاصيل تقنية")}
           </summary>
 
           <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
             <div>
-              <dt className="text-slate-500">النطاق</dt>
+              <dt className="text-slate-500">{pick(lang, "Domaine", "النطاق")}</dt>
               <dd dir="ltr" className="mt-1 font-mono text-slate-800">
                 {result.domain}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">الوجهة النهائية</dt>
+              <dt className="text-slate-500">{pick(lang, "Destination finale", "الوجهة النهائية")}</dt>
               <dd dir="ltr" className="mt-1 break-all font-mono text-slate-800">
                 {details.finalUrl ?? "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">بصمة الرابط (SHA-256)</dt>
+              <dt className="text-slate-500">{pick(lang, "Empreinte SHA-256", "بصمة الرابط (SHA-256)")}</dt>
               <dd dir="ltr" className="mt-1 break-all font-mono text-slate-800">
                 {result.urlHash.slice(0, 32)}…
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">الوقت</dt>
-              <dd className="mt-1 text-slate-800">{formatDate(result.checkedAt)}</dd>
+              <dt className="text-slate-500">{pick(lang, "Horodatage", "الوقت")}</dt>
+              <dd className="mt-1 text-slate-800">{formatDate(result.checkedAt, lang)}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">عنوان IP</dt>
+              <dt className="text-slate-500">{pick(lang, "Adresse IP", "عنوان IP")}</dt>
               <dd dir="ltr" className="mt-1 font-mono text-slate-800">
                 {details.ip ?? "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">ASN / المزوّد</dt>
+              <dt className="text-slate-500">{pick(lang, "ASN / Hébergeur", "ASN / المزوّد")}</dt>
               <dd className="mt-1 text-slate-800">
                 {[details.asn, details.asnHolder].filter(Boolean).join(" · ") || "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">تاريخ تسجيل النطاق</dt>
+              <dt className="text-slate-500">{pick(lang, "Création du domaine", "تاريخ تسجيل النطاق")}</dt>
               <dd className="mt-1 text-slate-800">
                 {details.domainCreatedAt
-                  ? formatCertificateDate(details.domainCreatedAt)
+                  ? formatCertificateDate(details.domainCreatedAt, lang)
                   : "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">تاريخ الانتهاء</dt>
+              <dt className="text-slate-500">{pick(lang, "Expiration", "تاريخ الانتهاء")}</dt>
               <dd className="mt-1 text-slate-800">
                 {details.domainExpiresAt
-                  ? formatCertificateDate(details.domainExpiresAt)
+                  ? formatCertificateDate(details.domainExpiresAt, lang)
                   : "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">أول أرشفة</dt>
+              <dt className="text-slate-500">{pick(lang, "Première archive", "أول أرشفة")}</dt>
               <dd className="mt-1 text-slate-800">
                 {details.archiveFirstSeen
-                  ? formatCertificateDate(details.archiveFirstSeen)
+                  ? formatCertificateDate(details.archiveFirstSeen, lang)
                   : "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">خوادم الأسماء</dt>
+              <dt className="text-slate-500">{pick(lang, "Serveurs DNS", "خوادم الأسماء")}</dt>
               <dd dir="ltr" className="mt-1 break-all font-mono text-slate-800">
                 {details.nameservers.slice(0, 4).join(" · ") || "—"}
               </dd>
@@ -651,17 +708,17 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">الخادم / التقنية</dt>
+              <dt className="text-slate-500">{pick(lang, "Serveur / Stack", "الخادم / التقنية")}</dt>
               <dd dir="ltr" className="mt-1 font-mono text-slate-800">
                 {[details.server, details.poweredBy].filter(Boolean).join(" · ") || "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">عنوان الصفحة</dt>
+              <dt className="text-slate-500">{pick(lang, "Titre de la page", "عنوان الصفحة")}</dt>
               <dd className="mt-1 text-slate-800">{details.title ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">الجهة المعلنة</dt>
+              <dt className="text-slate-500">{pick(lang, "Entité revendiquée", "الجهة المعلنة")}</dt>
               <dd className="mt-1 text-slate-800">
                 {details.claimedBrand ?? "—"}
               </dd>
@@ -673,10 +730,10 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">مدة الفحص</dt>
+              <dt className="text-slate-500">{pick(lang, "Durée de l'analyse", "مدة الفحص")}</dt>
               <dd className="mt-1 text-slate-800">
                 {details.scanDurationMs !== undefined
-                  ? `${(details.scanDurationMs / 1000).toFixed(1)} ثانية`
+                  ? `${(details.scanDurationMs / 1000).toFixed(1)} ${pick(lang, "s", "ثانية")}`
                   : "—"}
               </dd>
             </div>
@@ -686,7 +743,7 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
             <div className="mt-4">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
                 <Route className="h-3.5 w-3.5" />
-                سلسلة التحويلات
+                {pick(lang, "Chaîne de redirections", "سلسلة التحويلات")}
               </p>
               <ol className="mt-2 space-y-1.5">
                 {details.redirects.map((hop, index) => (
@@ -705,7 +762,7 @@ export function VerdictCard({ result, onShare }: VerdictCardProps) {
           {details.securityHeaders.length > 0 && (
             <div className="mt-4">
               <p className="text-xs font-semibold text-slate-600">
-                ترويسات الحماية
+                {pick(lang, "En-têtes de sécurité", "ترويسات الحماية")}
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {details.securityHeaders.map((header) => (

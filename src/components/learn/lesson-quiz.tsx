@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
+import { pick } from "@/lib/i18n";
 
 interface LessonQuizProps {
   question: string;
@@ -12,13 +14,16 @@ interface LessonQuizProps {
 }
 
 export function LessonQuiz({ question, url, options, correctIndex, explanation }: LessonQuizProps) {
+  const { lang } = useLanguage();
   const [selected, setSelected] = useState<number | null>(null);
   const answered = selected !== null;
   const correct = selected === correctIndex;
 
   return (
     <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <p className="text-xs font-bold tracking-[0.16em] text-brand-700">تحقق من فهمك</p>
+      <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-700">
+        {pick(lang, "Vérifiez vos acquis", "تحقق من فهمك")}
+      </p>
       <h2 className="mt-2 text-lg font-bold leading-8 text-ink">{question}</h2>
       {url && (
         <p
@@ -76,7 +81,11 @@ export function LessonQuiz({ question, url, options, correctIndex, explanation }
               : "bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-100"
           }`}
         >
-          <p className="font-bold">{correct ? "إجابة صحيحة." : "ليست الإجابة الصحيحة."}</p>
+          <p className="font-bold">
+            {correct
+              ? pick(lang, "Bonne réponse.", "إجابة صحيحة.")
+              : pick(lang, "Ce n'est pas la bonne réponse.", "ليست الإجابة الصحيحة.")}
+          </p>
           <p className="mt-1">{explanation}</p>
           <button
             type="button"
@@ -84,7 +93,7 @@ export function LessonQuiz({ question, url, options, correctIndex, explanation }
             className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold underline-offset-4 hover:underline"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            أعد المحاولة
+            {pick(lang, "Réessayer", "أعد المحاولة")}
           </button>
         </div>
       )}

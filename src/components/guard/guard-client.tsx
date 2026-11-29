@@ -25,14 +25,16 @@ import {
 import { AlertOverlay } from "./alert-overlay";
 import { captureVideoFrame, signatureDistance } from "@/lib/guard/frame";
 import { analyzeLocally } from "@/lib/guard/heuristics";
-import { detectOwnSite } from "@/lib/guard/self-site";
 import {
   recognizeFrame,
   setOcrProgressListener,
   terminateOcr,
   warmupOcr,
 } from "@/lib/guard/ocr";
+import { detectOwnSite } from "@/lib/guard/self-site";
 import type { GuardAlert, GuardApiResponse } from "@/lib/guard/types";
+import { useLanguage } from "@/components/language-provider";
+import { pick, type Lang } from "@/lib/i18n";
 
 type GuardStatus = "idle" | "starting" | "watching" | "paused" | "stopped";
 
@@ -54,62 +56,10 @@ interface Banner {
   risk?: GuardAlert;
 }
 
-const statusMeta: Record<GuardStatus, { label: string; className: string }> = {
-  idle: { label: "غير مفعّل", className: "bg-slate-100 text-slate-600" },
-  starting: { label: "جارٍ البدء", className: "bg-amber-100 text-amber-800" },
-  watching: { label: "يراقب الآن", className: "bg-emerald-100 text-emerald-700" },
-  paused: { label: "متوقف مؤقتًا", className: "bg-amber-100 text-amber-800" },
-  stopped: { label: "توقف", className: "bg-slate-100 text-slate-600" },
-};
-
-const activityMeta: Record<
-  ActivityItem["status"],
-  { label: string; className: string; dot: string }
-> = {
-  safe: {
-    label: "لا إشارات",
-    className: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    dot: "bg-emerald-500",
-  },
-  ignored: {
-    label: "تم تجاهلها",
-    className: "bg-slate-50 text-slate-500 ring-slate-200",
-    dot: "bg-slate-300",
-  },
-  checking: {
-    label: "جارٍ التحقق",
-    className: "bg-amber-50 text-amber-800 ring-amber-200",
-    dot: "bg-amber-500",
-  },
-  checked: {
-    label: "Gemini: لا خطر",
-    className: "bg-slate-50 text-slate-600 ring-slate-200",
-    dot: "bg-slate-400",
-  },
-  risk: {
-    label: "خطر محتمل",
-    className: "bg-red-50 text-red-700 ring-red-200",
-    dot: "bg-red-500",
-  },
-  error: {
-    label: "تعذّر التحقق",
-    className: "bg-orange-50 text-orange-700 ring-orange-200",
-    dot: "bg-orange-500",
-  },
-};
-
 const bannerMeta: Record<Banner["tone"], string> = {
   red: "border-red-200 bg-red-50 text-red-900",
   amber: "border-amber-200 bg-amber-50 text-amber-900",
   slate: "border-slate-200 bg-slate-50 text-slate-700",
-};
-
-const OCR_LABELS: Record<OcrStage, string> = {
-  idle: "غير مهيأ",
-  loading: "تحميل محرك القراءة",
-  reading: "يقرأ النص",
-  ready: "جاهز",
-  error: "تعذّر التحميل",
 };
 
 function newId(): string {
@@ -119,9 +69,9 @@ function newId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function formatTime(value: number): string {
+function formatTime(value: number, lang: Lang): string {
   try {
-    return new Intl.DateTimeFormat("ar-SA", {
+    return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA" : "fr-FR", {
       timeStyle: "short",
     }).format(new Date(value));
   } catch {
@@ -129,7 +79,12 @@ function formatTime(value: number): string {
   }
 }
 
-function formatInterval(seconds: number): string {
+function formatInterval(seconds: number, lang: Lang): string {
+  if (lang === "fr") {
+    if (seconds === 0.5) return "0,5 s";
+    if (seconds === 1) return "1 s";
+    return `${seconds} s`;
+  }
   if (seconds === 0.5) return "نصف ثانية";
   if (seconds === 1) return "ثانية واحدة";
   if (seconds === 2) return "ثانيتين";
@@ -137,6 +92,7 @@ function formatInterval(seconds: number): string {
 }
 
 export function GuardClient() {
+  const { lang } = useLanguage();
   const [status, setStatus] = useState<GuardStatus>("idle");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,9 +106,7 @@ export function GuardClient() {
   const [ocrConfidence, setOcrConfidence] = useState(0);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [intervalSec, setIntervalSec] = useState(1);
-  const [sensitivity, setSensitivity] = useState<"balanced" | "strict">(
-    "balanced",
-  );
+  const [sensitivity, setSensitivity] = useState<"balanced" | "strict">("balanced");
   const [stats, setStats] = useState({
     frames: 0,
     localChecks: 0,
@@ -175,6 +129,73 @@ export function GuardClient() {
   const repeatCountRef = useRef(0);
   const mutedUntilRef = useRef(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
+
+  const statusMeta: Record<GuardStatus, { label: string; className: string }> = {
+    idle: {
+      label: pick(lang, "Inactif", "غير مفعّل"),
+      className: "bg-slate-100 text-slate-600",
+    },
+    starting: {
+      label: pick(lang, "Démarrage", "جارٍ البدء"),
+      className: "bg-amber-100 text-amber-800",
+    },
+    watching: {
+      label: pick(lang, "Surveillance active", "يراقب الآن"),
+      className: "bg-emerald-100 text-emerald-700",
+    },
+    paused: {
+      label: pick(lang, "En pause", "متوقف مؤقتًا"),
+      className: "bg-amber-100 text-amber-800",
+    },
+    stopped: {
+      label: pick(lang, "Arrêté", "توقف"),
+      className: "bg-slate-100 text-slate-600",
+    },
+  };
+
+  const activityMeta: Record<
+    ActivityItem["status"],
+    { label: string; className: string; dot: string }
+  > = {
+    safe: {
+      label: pick(lang, "RAS", "لا إشارات"),
+      className: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+      dot: "bg-emerald-500",
+    },
+    ignored: {
+      label: pick(lang, "Ignorée", "تم تجاهلها"),
+      className: "bg-slate-50 text-slate-500 ring-slate-200",
+      dot: "bg-slate-300",
+    },
+    checking: {
+      label: pick(lang, "Analyse...", "جارٍ التحقق"),
+      className: "bg-amber-50 text-amber-800 ring-amber-200",
+      dot: "bg-amber-500",
+    },
+    checked: {
+      label: pick(lang, "Gemini : RAS", "Gemini: لا خطر"),
+      className: "bg-slate-50 text-slate-600 ring-slate-200",
+      dot: "bg-slate-400",
+    },
+    risk: {
+      label: pick(lang, "Risque détecté", "خطر محتمل"),
+      className: "bg-red-50 text-red-700 ring-red-200",
+      dot: "bg-red-500",
+    },
+    error: {
+      label: pick(lang, "Erreur vérif.", "تعذّر التحقق"),
+      className: "bg-orange-50 text-orange-700 ring-orange-200",
+      dot: "bg-orange-500",
+    },
+  };
+
+  const OCR_LABELS: Record<OcrStage, string> = {
+    idle: pick(lang, "Inactif", "غير مهيأ"),
+    loading: pick(lang, "Chargement OCR", "تحميل محرك القراءة"),
+    reading: pick(lang, "Lecture du texte", "يقرأ النص"),
+    ready: pick(lang, "Prêt", "جاهز"),
+    error: pick(lang, "Erreur OCR", "تعذّر التحميل"),
+  };
 
   const addActivity = useCallback(
     (item: Omit<ActivityItem, "id" | "at">): string => {
@@ -208,7 +229,7 @@ export function GuardClient() {
         ).webkitAudioContext;
       if (AudioCtor) audioCtxRef.current = new AudioCtor();
     } catch {
-      // الصوت اختياري.
+      // audio optional
     }
   }, []);
 
@@ -234,32 +255,45 @@ export function GuardClient() {
     });
   }, []);
 
-  const sendNotification = useCallback((risk: GuardAlert) => {
-    if (
-      typeof window === "undefined" ||
-      !("Notification" in window) ||
-      Notification.permission !== "granted"
-    ) {
-      return;
-    }
+  const sendNotification = useCallback(
+    (risk: GuardAlert) => {
+      if (
+        typeof window === "undefined" ||
+        !("Notification" in window) ||
+        Notification.permission !== "granted"
+      ) {
+        return;
+      }
 
-    try {
-      const notification = new Notification("دِرع: توقف! احتمال احتيال", {
-        body: risk.sentence || risk.reason || "لقطة الشاشة تحتوي إشارات خطر.",
-        icon: "/icons/icon-192.png",
-        tag: "dir3-guard-risk",
-        requireInteraction: true,
-      });
+      try {
+        const notification = new Notification(
+          pick(lang, "Dir3 : Stop ! Risque d'arnaque", "دِرع: توقف! احتمال احتيال"),
+          {
+            body:
+              risk.sentence ||
+              risk.reason ||
+              pick(
+                lang,
+                "La capture contient des signaux suspects.",
+                "لقطة الشاشة تحتوي إشارات خطر.",
+              ),
+            icon: "/icons/icon-192.png",
+            tag: "dir3-guard-risk",
+            requireInteraction: true,
+          },
+        );
 
-      notification.onclick = () => {
-        window.focus();
-        setActiveAlert(risk);
-        notification.close();
-      };
-    } catch {
-      // بعض المتصفحات تمنع الإشعارات.
-    }
-  }, []);
+        notification.onclick = () => {
+          window.focus();
+          setActiveAlert(risk);
+          notification.close();
+        };
+      } catch {
+        // notification blocked
+      }
+    },
+    [lang],
+  );
 
   const startRepeatTimer = useCallback(() => {
     if (repeatTimerRef.current) {
@@ -384,12 +418,24 @@ export function GuardClient() {
 
   const startGuard = async () => {
     if (!consent) {
-      setError("وافق على تحليل الشاشة أولًا.");
+      setError(
+        pick(
+          lang,
+          "Veuillez d'abord accepter l'analyse de l'écran.",
+          "وافق على تحليل الشاشة أولًا.",
+        ),
+      );
       return;
     }
 
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setError("متصفحك لا يدعم مشاركة الشاشة. جرّب Chrome أو Edge على الحاسوب.");
+      setError(
+        pick(
+          lang,
+          "Votre navigateur ne prend pas en charge le partage d'écran. Essayez Chrome ou Edge sur ordinateur.",
+          "متصفحك لا يدعم مشاركة الشاشة. جرّب Chrome أو Edge على الحاسوب.",
+        ),
+      );
       return;
     }
 
@@ -432,11 +478,29 @@ export function GuardClient() {
       setStatus("idle");
       const name = reason instanceof DOMException ? reason.name : "";
       if (name === "NotAllowedError") {
-        setError("لم تمنح إذن مشاركة الشاشة. اختر نافذة أو شاشة ثم اضغط «مشاركة».");
+        setError(
+          pick(
+            lang,
+            "Autorisation refusée. Choisissez une fenêtre ou un écran puis cliquez sur « Partager ».",
+            "لم تمنح إذن مشاركة الشاشة. اختر نافذة أو شاشة ثم اضغط «مشاركة».",
+          ),
+        );
       } else if (name === "NotFoundError") {
-        setError("لم نجد مصدرًا للمشاركة. جرّب اختيار نافذة أخرى.");
+        setError(
+          pick(
+            lang,
+            "Aucune source de partage détectée. Essayez de sélectionner une autre fenêtre.",
+            "لم نجد مصدرًا للمشاركة. جرّب اختيار نافذة أخرى.",
+          ),
+        );
       } else {
-        setError("تعذّر بدء مشاركة الشاشة. حاول مرة أخرى.");
+        setError(
+          pick(
+            lang,
+            "Impossible de démarrer le partage d'écran. Réessayez.",
+            "تعذّر بدء مشاركة الشاشة. حاول مرة أخرى.",
+          ),
+        );
       }
       return;
     }
@@ -451,7 +515,13 @@ export function GuardClient() {
     if (!video) {
       stream.getTracks().forEach((track) => track.stop());
       setStatus("idle");
-      setError("تعذّر تجهيز المعاينة. أعد تحميل الصفحة.");
+      setError(
+        pick(
+          lang,
+          "Impossible d'initialiser l'aperçu. Rechargez la page.",
+          "تعذّر تجهيز المعاينة. أعد تحميل الصفحة.",
+        ),
+      );
       return;
     }
 
@@ -459,7 +529,7 @@ export function GuardClient() {
     try {
       await video.play();
     } catch {
-      // بعض المتصفحات تتطلب نقرة إضافية؛ الصورة قد تظهر بعد لحظة.
+      // autoplay handled when frames arrive
     }
 
     const track = stream.getVideoTracks()[0];
@@ -482,7 +552,11 @@ export function GuardClient() {
       setOcrProgressListener(null);
       stopGuard();
       setError(
-        "تعذّر تحميل محرك القراءة المحلي. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.",
+        pick(
+          lang,
+          "Impossible de charger le moteur OCR local. Vérifiez votre connexion puis réessayez.",
+          "تعذّر تحميل محرك القراءة المحلي. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.",
+        ),
       );
       return;
     }
@@ -509,22 +583,33 @@ export function GuardClient() {
     if (risk) {
       setBanner({
         tone: "red",
-        title: "تنبيه سابق ما زال نشطًا",
-        text: risk.sentence || risk.reason || "راجع اللقطة، وأوقف المشاركة إن لزم.",
+        title: pick(lang, "Une alerte précédente reste active", "تنبيه سابق ما زال نشطًا"),
+        text:
+          risk.sentence ||
+          risk.reason ||
+          pick(
+            lang,
+            "Vérifiez la capture et arrêtez le partage si nécessaire.",
+            "راجع اللقطة، وأوقف المشاركة إن لزم.",
+          ),
         risk,
       });
     }
-  }, []);
+  }, [lang]);
 
   const muteAlerts = useCallback(() => {
     mutedUntilRef.current = Date.now() + 5 * 60_000;
     setActiveAlert(null);
     setBanner({
       tone: "slate",
-      title: "تم كتم التنبيهات 5 دقائق",
-      text: "المراقبة مستمرة، لكن لن نعيد فتح التنبيه. يمكنك إيقاف المشاركة في أي وقت.",
+      title: pick(lang, "Alertes coupées pendant 5 minutes", "تم كتم التنبيهات 5 دقائق"),
+      text: pick(
+        lang,
+        "La surveillance continue en arrière-plan sans rouvrir la fenêtre d'alerte.",
+        "المراقبة مستمرة، لكن لن نعيد فتح التنبيه. يمكنك إيقاف المشاركة في أي وقت.",
+      ),
     });
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     if (status !== "watching") return;
@@ -535,8 +620,6 @@ export function GuardClient() {
 
     const schedule = (delay?: number) => {
       if (cancelled) return;
-      // نحسب الانتظار من بداية الدورة، حتى لا يتحول الفاصل إلى
-      // (زمن OCR + الفاصل) عند اختيار نصف ثانية أو ثانية.
       const wait =
         delay ??
         Math.max(0, intervalSec * 1000 - (performance.now() - tickStartedAt));
@@ -593,12 +676,15 @@ export function GuardClient() {
           text = ocr.text;
           confidence = ocr.confidence;
         } catch {
-          // نعيد البصمة حتى تُعاد المحاولة على نفس الشاشة بدل تخطيها.
           lastSignatureRef.current = null;
           if (!cancelled) {
             setOcrStage("error");
             setNotice(
-              "تعذّر تشغيل محرك القراءة المحلي. أوقف المشاركة وأعد المحاولة.",
+              pick(
+                lang,
+                "Erreur du moteur OCR local. Arrêtez le partage puis réessayez.",
+                "تعذّر تشغيل محرك القراءة المحلي. أوقف المشاركة وأعد المحاولة.",
+              ),
             );
           }
           schedule(intervalSec * 1000);
@@ -632,10 +718,15 @@ export function GuardClient() {
               score: 0,
               signals: [],
               status: "ignored",
-              note:
+              note: pick(
+                lang,
+                ownSite === "overlay"
+                  ? "Alerte de Dir3 elle-même : ignorée sans envoi à Gemini."
+                  : "Capture de la page Dir3 elle-même : ignorée sans envoi à Gemini.",
                 ownSite === "overlay"
                   ? "لقطة تعرض تنبيه دِرع نفسه؛ تم تجاهلها دون إرسالها إلى Gemini."
                   : "لقطة تعرض موقع دِرع نفسه؛ تم تجاهلها دون إرسالها إلى Gemini.",
+              ),
             });
           }
           schedule();
@@ -653,7 +744,9 @@ export function GuardClient() {
             score: local.score,
             signals: signalLabels,
             status: "safe",
-            note: local.sentence || "لا نص واضح في هذه اللقطة.",
+            note:
+              local.sentence ||
+              pick(lang, "Aucun texte suspect sur cette capture.", "لا نص واضح في هذه اللقطة."),
           });
           schedule();
           return;
@@ -663,7 +756,9 @@ export function GuardClient() {
           score: local.score,
           signals: signalLabels,
           status: "checking",
-          note: local.sentence || "إشارات محلية، جارٍ التحقق من السياق.",
+          note:
+            local.sentence ||
+            pick(lang, "Signaux locaux détectés, vérification en cours.", "إشارات محلية، جارٍ التحقق من السياق."),
         });
 
         const geminiKey = `${frame.signature}:${local.sentence.slice(0, 80)}`;
@@ -673,7 +768,11 @@ export function GuardClient() {
         ) {
           updateActivity(activityId, {
             status: "checked",
-            note: "نفس اللقطة سبق التحقق منها قبل قليل.",
+            note: pick(
+              lang,
+              "Capture identique déjà vérifiée récemment.",
+              "نفس اللقطة سبق التحقق منها قبل قليل.",
+            ),
           });
           schedule();
           return;
@@ -696,6 +795,7 @@ export function GuardClient() {
               text: text.slice(0, 4_500),
               localSignals: signalLabels.slice(0, 12),
               localScore: local.score,
+              lang,
             }),
             signal: AbortSignal.timeout(30_000),
           });
@@ -703,7 +803,11 @@ export function GuardClient() {
           if (cancelled) return;
           updateActivity(activityId, {
             status: "error",
-            note: "تعذّر الوصول إلى التحليل السحابي.",
+            note: pick(
+              lang,
+              "Analyse cloud inaccessible.",
+              "تعذّر الوصول إلى التحليل السحابي.",
+            ),
           });
           handleCloudFailure(local.score, local.sentence, frame.dataUrl);
           schedule();
@@ -722,7 +826,13 @@ export function GuardClient() {
         if (!response.ok || !payload.analysis) {
           updateActivity(activityId, {
             status: "error",
-            note: payload.message || "تعذّر التحقق السحابي. تم الاعتماد على الفحص المحلي.",
+            note:
+              payload.message ||
+              pick(
+                lang,
+                "Vérification cloud indisponible. Repli sur l'analyse locale.",
+                "تعذّر التحقق السحابي. تم الاعتماد على الفحص المحلي.",
+              ),
           });
           handleCloudFailure(local.score, local.sentence, frame.dataUrl);
           schedule();
@@ -737,7 +847,10 @@ export function GuardClient() {
         if (isThreat) {
           updateActivity(activityId, {
             status: "risk",
-            note: analysis.reason || analysis.sentence || "Gemini رأى سياق احتيال.",
+            note:
+              analysis.reason ||
+              analysis.sentence ||
+              pick(lang, "Gemini a détecté un contexte frauduleux.", "Gemini رأى سياق احتيال."),
           });
 
           const alertKey = `${frame.signature}:${(
@@ -773,22 +886,44 @@ export function GuardClient() {
           note:
             analysis.reason ||
             (local.strong
-              ? "Gemini لم يرَ سياق احتيال واضحًا رغم الإشارات المحلية."
-              : "Gemini لم يرَ سياق احتيال واضحًا."),
+              ? pick(
+                  lang,
+                  "Gemini n'a pas confirmé d'arnaque malgré les signaux locaux.",
+                  "Gemini لم يرَ سياق احتيال واضحًا رغم الإشارات المحلية.",
+                )
+              : pick(
+                  lang,
+                  "Gemini n'a pas relevé de contexte d'arnaque.",
+                  "Gemini لم يرَ سياق احتيال واضحًا.",
+                )),
         });
 
         if (local.strong) {
           setBanner({
             tone: "amber",
-            title: "إشارات محلية قوية، لكن Gemini لم يرَ احتيالًا واضحًا",
-            text: "راجع الشاشة بنفسك. لا تدخل بياناتك إذا كان الموقع يطلبها بشكل مفاجئ.",
+            title: pick(
+              lang,
+              "Signaux locaux forts, mais contexte non confirmé par Gemini",
+              "إشارات محلية قوية، لكن Gemini لم يرَ احتيالًا واضحًا",
+            ),
+            text: pick(
+              lang,
+              "Vérifiez l'écran par vous-même avant toute saisie.",
+              "راجع الشاشة بنفسك. لا تدخل بياناتك إذا كان الموقع يطلبها بشكل مفاجئ.",
+            ),
           });
         }
 
         schedule();
       } catch {
         if (!cancelled) {
-          setNotice("تعذّر إكمال دورة الفحص. المراقبة مستمرة.");
+          setNotice(
+            pick(
+              lang,
+              "Cycle d'analyse interrompu ; la surveillance continue.",
+              "تعذّر إكمال دورة الفحص. المراقبة مستمرة.",
+            ),
+          );
         }
         schedule();
       } finally {
@@ -805,10 +940,16 @@ export function GuardClient() {
         triggerAlert({
           image,
           sentence: localSentence,
-          reason:
+          reason: pick(
+            lang,
+            "Signaux locaux forts détectés alors que l'analyse cloud est inaccessible.",
             "إشارات محلية قوية، وتعذّر التحقق السحابي الآن. هذه إشارات لغوية وليست حكمًا نهائيًا.",
-          action:
+          ),
+          action: pick(
+            lang,
+            "Ne saisissez aucune donnée. Vérifiez l'organisme via son site officiel.",
             "لا تدخل بياناتك. تحقق من الجهة عبر تطبيقها أو موقعها الرسمي، وأوقف المشاركة إذا لزم.",
+          ),
           risk: "medium",
           confidence: Math.min(90, localScore),
           source: "local",
@@ -819,9 +960,12 @@ export function GuardClient() {
 
       setBanner({
         tone: "amber",
-        title: "تحقق احتياطي",
-        text:
+        title: pick(lang, "Mode local de secours", "تحقق احتياطي"),
+        text: pick(
+          lang,
+          "Des signaux locaux ont été repérés, mais l'analyse cloud est momentanément indisponible.",
           "ظهرت إشارات محلية، لكن التحقق السحابي غير متاح الآن. راجع الشاشة بنفسك قبل أي إجراء.",
+        ),
       });
     };
 
@@ -836,6 +980,7 @@ export function GuardClient() {
     status,
     intervalSec,
     sensitivity,
+    lang,
     addActivity,
     updateActivity,
     triggerAlert,
@@ -863,14 +1008,14 @@ export function GuardClient() {
                 onClick={() => setActiveAlert(banner.risk ?? null)}
                 className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-red-800"
               >
-                مراجعة التنبيه
+                {pick(lang, "Revoir l'alerte", "مراجعة التنبيه")}
               </button>
             )}
             <button
               type="button"
               onClick={() => setBanner(null)}
               className="grid h-8 w-8 place-items-center rounded-full transition hover:bg-black/5"
-              aria-label="إغلاق الرسالة"
+              aria-label={pick(lang, "Fermer le message", "إغلاق الرسالة")}
             >
               <X className="h-4 w-4" />
             </button>
@@ -885,7 +1030,7 @@ export function GuardClient() {
               type="button"
               onClick={() => setNotice(null)}
               className="grid h-8 w-8 place-items-center rounded-full transition hover:bg-black/5"
-              aria-label="إغلاق التنبيه"
+              aria-label={pick(lang, "Fermer l'avis", "إغلاق التنبيه")}
             >
               <X className="h-4 w-4" />
             </button>
@@ -896,11 +1041,15 @@ export function GuardClient() {
           <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-bold tracking-[0.14em] text-brand-700">
-                  المراقبة المباشرة
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-700">
+                  {pick(lang, "Surveillance en direct", "المراقبة المباشرة")}
                 </p>
                 <h2 className="mt-1 text-xl font-bold text-ink sm:text-2xl">
-                  شارك شاشتك، ودِرع يراقب
+                  {pick(
+                    lang,
+                    "Partagez votre écran, Dir3 veille",
+                    "شارك شاشتك، ودِرع يراقب",
+                  )}
                 </h2>
               </div>
               <span
@@ -922,7 +1071,7 @@ export function GuardClient() {
                 autoPlay
                 muted
                 playsInline
-                aria-label="معاينة الشاشة المشتركة"
+                aria-label={pick(lang, "Aperçu de l'écran partagé", "معاينة الشاشة المشتركة")}
                 className={`h-full w-full object-contain ${isLive ? "" : "hidden"}`}
               />
               {!isLive && (
@@ -930,17 +1079,26 @@ export function GuardClient() {
                   <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white/10 ring-1 ring-inset ring-white/15">
                     <Monitor className="h-8 w-8 text-brand-300" />
                   </span>
-                  <p className="text-sm font-semibold">المعاينة تظهر هنا بعد المشاركة</p>
+                  <p className="text-sm font-semibold">
+                    {pick(
+                      lang,
+                      "L'aperçu apparaîtra ici après le partage",
+                      "المعاينة تظهر هنا بعد المشاركة",
+                    )}
+                  </p>
                   <p className="max-w-xs text-xs leading-6 text-slate-400">
-                    اختر نافذة أو شاشة كاملة. لا تشارك شاشة فيها كلمات مرور أو
-                    رموز دخول.
+                    {pick(
+                      lang,
+                      "Choisissez une fenêtre ou un écran. Évitez de partager des mots de passe ou codes privés.",
+                      "اختر نافذة أو شاشة كاملة. لا تشارك شاشة فيها كلمات مرور أو رموز دخول.",
+                    )}
                   </p>
                 </div>
               )}
               {isLive && (
-                <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur">
+                <div className="end-3 top-3 absolute inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-400" />
-                  مباشر
+                  {pick(lang, "EN DIRECT", "مباشر")}
                 </div>
               )}
             </div>
@@ -955,9 +1113,19 @@ export function GuardClient() {
                     className="mt-1 h-4 w-4 shrink-0 accent-brand-600"
                   />
                   <span>
-                    أوافق على تحليل لقطات الشاشة <strong>محليًا في متصفحي</strong>،
-                    وإرسال <strong>اللقطات المشتبه بها فقط</strong> إلى Gemini
-                    للحصول على رأي ثانٍ. أعلم أن الشاشة قد تحتوي بيانات حساسة.
+                    {lang === "fr" ? (
+                      <>
+                        J&apos;accepte que les captures soient analysées{" "}
+                        <strong>localement dans mon navigateur</strong>, et que{" "}
+                        <strong>seules les captures suspectes</strong> soient envoyées à Gemini pour vérification.
+                      </>
+                    ) : (
+                      <>
+                        أوافق على تحليل لقطات الشاشة <strong>محليًا في متصفحي</strong>،
+                        وإرسال <strong>اللقطات المشتبه بها فقط</strong> إلى Gemini
+                        للحصول على رأي ثانٍ. أعلم أن الشاشة قد تحتوي بيانات حساسة.
+                      </>
+                    )}
                   </span>
                 </label>
 
@@ -968,7 +1136,7 @@ export function GuardClient() {
                   className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 sm:w-auto"
                 >
                   <Monitor className="h-4 w-4" />
-                  ابدأ مشاركة الشاشة
+                  {pick(lang, "Démarrer le partage d'écran", "ابدأ مشاركة الشاشة")}
                 </button>
 
                 {error && (
@@ -979,8 +1147,11 @@ export function GuardClient() {
 
                 <p className="flex items-start gap-2 text-[11px] leading-6 text-slate-500">
                   <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  لن يبدأ أي تحليل قبل موافقتك. يمكنك إيقاف المشاركة من زر
-                  «إيقاف» أو من شريط المتصفح في أي لحظة.
+                  {pick(
+                    lang,
+                    "Aucune analyse ne démarre sans votre accord. Arrêtez le partage à tout moment.",
+                    "لن يبدأ أي تحليل قبل موافقتك. يمكنك إيقاف المشاركة في أي لحظة.",
+                  )}
                 </p>
               </div>
             ) : (
@@ -993,7 +1164,7 @@ export function GuardClient() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
                     >
                       <Pause className="h-4 w-4" />
-                      إيقاف مؤقت
+                      {pick(lang, "Pause", "إيقاف مؤقت")}
                     </button>
                   ) : (
                     <button
@@ -1003,7 +1174,7 @@ export function GuardClient() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Play className="h-4 w-4" />
-                      استئناف
+                      {pick(lang, "Reprendre", "استئناف")}
                     </button>
                   )}
                   <button
@@ -1012,27 +1183,36 @@ export function GuardClient() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-red-700"
                   >
                     <Square className="h-3.5 w-3.5 fill-current" />
-                    إيقاف المشاركة
+                    {pick(lang, "Arrêter le partage", "إيقاف المشاركة")}
                   </button>
                   <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
                     <Clock className="h-3.5 w-3.5" />
-                    فحص كل {formatInterval(intervalSec)}
+                    {pick(
+                      lang,
+                      `Toutes les ${formatInterval(intervalSec, lang)}`,
+                      `فحص كل ${formatInterval(intervalSec, lang)}`,
+                    )}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1">
                     <Cpu className="h-3.5 w-3.5" />
-                    OCR محلي: {OCR_LABELS[ocrStage]}
+                    {pick(lang, "OCR local :", "OCR محلي:")} {OCR_LABELS[ocrStage]}
                     {ocrStage === "loading" && ocrProgress > 0
                       ? ` ${Math.round(ocrProgress * 100)}%`
                       : ""}
                     {ocrSize ? ` · ${ocrSize}` : ""}
-                    {ocrConfidence > 0 ? ` · دقة ${ocrConfidence}%` : ""}
+                    {ocrConfidence > 0
+                      ? ` · ${pick(lang, `confiance ${ocrConfidence}%`, `دقة ${ocrConfidence}%`)}`
+                      : ""}
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1">
                     <Bell className="h-3.5 w-3.5" />
-                    الإشعارات: {notificationsEnabled ? "مفعّلة" : "غير مفعّلة"}
+                    {pick(lang, "Notifications :", "الإشعارات:")}{" "}
+                    {notificationsEnabled
+                      ? pick(lang, "activées", "مفعّلة")
+                      : pick(lang, "désactivées", "غير مفعّلة")}
                   </span>
                   {!notificationsEnabled && (
                     <button
@@ -1040,7 +1220,7 @@ export function GuardClient() {
                       onClick={() => void requestNotifications()}
                       className="font-bold text-brand-700 hover:underline"
                     >
-                      طلب إذن الإشعارات
+                      {pick(lang, "Autoriser les notifications", "طلب إذن الإشعارات")}
                     </button>
                   )}
                 </div>
@@ -1050,13 +1230,31 @@ export function GuardClient() {
 
           <aside className="space-y-4">
             <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-              <h2 className="text-sm font-bold text-ink">ملخص الجلسة</h2>
+              <h2 className="text-sm font-bold text-ink">
+                {pick(lang, "Résumé de session", "ملخص الجلسة")}
+              </h2>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {[
-                  { label: "لقطات متغيرة", value: stats.frames, icon: ImageIcon },
-                  { label: "فحص محلي", value: stats.localChecks, icon: Cpu },
-                  { label: "تحقق Gemini", value: stats.geminiCalls, icon: Sparkles },
-                  { label: "تنبيهات", value: stats.alerts, icon: Bell },
+                  {
+                    label: pick(lang, "Captures modifiées", "لقطات متغيرة"),
+                    value: stats.frames,
+                    icon: ImageIcon,
+                  },
+                  {
+                    label: pick(lang, "Analyses locales", "فحص محلي"),
+                    value: stats.localChecks,
+                    icon: Cpu,
+                  },
+                  {
+                    label: pick(lang, "Appels Gemini", "تحقق Gemini"),
+                    value: stats.geminiCalls,
+                    icon: Sparkles,
+                  },
+                  {
+                    label: pick(lang, "Alertes", "تنبيهات"),
+                    value: stats.alerts,
+                    icon: Bell,
+                  },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -1075,30 +1273,45 @@ export function GuardClient() {
 
               <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
                 <label className="block text-xs font-bold text-slate-700">
-                  الفاصل بين اللقطات
+                  {pick(lang, "Intervalle d'analyse", "الفاصل بين اللقطات")}
                   <select
                     value={intervalSec}
                     onChange={(event) => setIntervalSec(Number(event.target.value))}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-brand-500"
                   >
-                    <option value={0.5}>كل نصف ثانية (أقصى تركيز)</option>
-                    <option value={1}>كل ثانية (موصى به)</option>
-                    <option value={2}>كل ثانيتين</option>
-                    <option value={5}>كل 5 ثوانٍ (أقل استهلاكًا)</option>
-                    <option value={8}>كل 8 ثوانٍ (توفير)</option>
+                    <option value={0.5}>
+                      {pick(lang, "Toutes les 0,5 s (intensif)", "كل نصف ثانية (أقصى تركيز)")}
+                    </option>
+                    <option value={1}>
+                      {pick(lang, "Toutes les 1 s (recommandé)", "كل ثانية (موصى به)")}
+                    </option>
+                    <option value={2}>
+                      {pick(lang, "Toutes les 2 s", "كل ثانيتين")}
+                    </option>
+                    <option value={5}>
+                      {pick(lang, "Toutes les 5 s (léger)", "كل 5 ثوانٍ (أقل استهلاكًا)")}
+                    </option>
+                    <option value={8}>
+                      {pick(lang, "Toutes les 8 s (économie)", "كل 8 ثوانٍ (توفير)")}
+                    </option>
                   </select>
                   <span className="mt-1.5 block text-[10px] font-normal leading-5 text-slate-500">
-                    نصف/ثانية قد تستهلك المعالج. نلتقط نسخة OCR حتى 3200px
-                    للخطوط الصغيرة، ونرسل نسخة مضغوطة فقط عند الاشتباه.
+                    {pick(
+                      lang,
+                      "Un intervalle très court sollicite davantage le processeur. Seules les captures suspectes sont compressées et envoyées.",
+                      "نصف/ثانية قد تستهلك المعالج. نرسل نسخة مضغوطة فقط عند الاشتباه.",
+                    )}
                   </span>
                 </label>
 
                 <div>
-                  <p className="text-xs font-bold text-slate-700">الحساسية المحلية</p>
+                  <p className="text-xs font-bold text-slate-700">
+                    {pick(lang, "Sensibilité locale", "الحساسية المحلية")}
+                  </p>
                   <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
                     {[
-                      { value: "balanced" as const, label: "متوازن" },
-                      { value: "strict" as const, label: "حساس" },
+                      { value: "balanced" as const, label: pick(lang, "Équilibrée", "متوازن") },
+                      { value: "strict" as const, label: pick(lang, "Élevée", "حساس") },
                     ].map((option) => (
                       <button
                         key={option.value}
@@ -1115,7 +1328,11 @@ export function GuardClient() {
                     ))}
                   </div>
                   <p className="mt-1.5 text-[10px] leading-5 text-slate-500">
-                    «حساس» يرسل لقطات أكثر إلى Gemini، وقد يستهلك الحصة أسرع.
+                    {pick(
+                      lang,
+                      "Le mode « Élevée » sollicite Gemini plus fréquemment.",
+                      "«حساس» يرسل لقطات أكثر إلى Gemini، وقد يستهلك الحصة أسرع.",
+                    )}
                   </p>
                 </div>
               </div>
@@ -1123,14 +1340,21 @@ export function GuardClient() {
 
             <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-ink">آخر اللقطات</h2>
-                <span className="text-[10px] text-slate-400">في الذاكرة فقط</span>
+                <h2 className="text-sm font-bold text-ink">
+                  {pick(lang, "Dernières captures", "آخر اللقطات")}
+                </h2>
+                <span className="text-[10px] text-slate-400">
+                  {pick(lang, "En mémoire uniquement", "في الذاكرة فقط")}
+                </span>
               </div>
 
               {activity.length === 0 ? (
                 <p className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-xs leading-6 text-slate-500">
-                  لا نشاط بعد. بعد بدء المشاركة ستظهر هنا خلاصة كل لقطة تغيّرت،
-                  وسبب إرسالها أو عدم إرسالها إلى Gemini.
+                  {pick(
+                    lang,
+                    "Aucune activité pour le moment. Une fois le partage démarré, le journal des captures apparaîtra ici.",
+                    "لا نشاط بعد. بعد بدء المشاركة ستظهر هنا خلاصة كل لقطة تغيّرت، وسبب إرسالها أو عدم إرسالها إلى Gemini.",
+                  )}
                 </p>
               ) : (
                 <ul className="mt-3 space-y-2">
@@ -1149,7 +1373,7 @@ export function GuardClient() {
                             {meta.label}
                           </span>
                           <span className="text-[10px] tabular-nums text-slate-400">
-                            {item.score}/100 · {formatTime(item.at)}
+                            {item.score}/100 · {formatTime(item.at, lang)}
                           </span>
                         </div>
                         <p className="mt-1.5 line-clamp-2 text-[11px] leading-5 text-slate-600">
@@ -1180,23 +1404,39 @@ export function GuardClient() {
           {[
             {
               icon: Eye,
-              title: "1. لقطة عند التغيّر",
-              text: "نلتقط الشاشة كل بضع ثوانٍ، ونتجاهل اللقطات المتطابقة وتنبيه دِرع نفسه. وإذا ظهر محتوى خطر آخر على الشاشة، نتحقق منه بدل تجاهل اللقطة كاملة.",
+              title: pick(lang, "1. Capture sur changement", "1. لقطة عند التغيّر"),
+              text: pick(
+                lang,
+                "Les images identiques sont ignorées, ainsi que l'alerte de Dir3 elle-même. Si un autre contenu dangereux apparaît, il est analysé au lieu d'ignorer toute la capture.",
+                "نلتقط الشاشة دوريًا، ونتجاهل اللقطات المتطابقة وتنبيه دِرع نفسه. وإذا ظهر محتوى خطر آخر على الشاشة، نتحقق منه بدل تجاهل اللقطة كاملة.",
+              ),
             },
             {
               icon: Cpu,
-              title: "2. فحص محلي أولًا",
-              text: "يقرأ OCR النص داخل المتصفح، ونبحث عن أنماط طلب بيانات أو دفع أو إلحاح. لا صورة تغادر جهازك في هذه المرحلة.",
+              title: pick(lang, "2. Filtrage OCR local", "2. فحص محلي أولًا"),
+              text: pick(
+                lang,
+                "Le texte est lu dans votre navigateur pour repérer les demandes d'identifiants, de paiement ou d'urgence.",
+                "يقرأ OCR النص داخل المتصفح، ونبحث عن أنماط طلب بيانات أو دفع أو إلحاح دون مغادرة جهازك.",
+              ),
             },
             {
               icon: Sparkles,
-              title: "3. Gemini للسياق",
-              text: "فقط اللقطات التي تتجاوز عتبة الاشتباه تُرسل إلى Gemini، ليقرر إن كان السياق احتيالًا فعلًا.",
+              title: pick(lang, "3. Vérification Gemini", "3. Gemini للسياق"),
+              text: pick(
+                lang,
+                "Seules les captures dépassant le seuil d'alerte sont transmises à Gemini pour valider le contexte.",
+                "فقط اللقطات التي تتجاوز عتبة الاشتباه تُرسل إلى Gemini، ليقرر إن كان السياق احتيالًا فعلًا.",
+              ),
             },
             {
               icon: Bell,
-              title: "4. تنبيه أحمر",
-              text: "عند الخطر: شاشة حمراء، صورة اللقطة، الجملة المشبوهة، إشعار جهاز، وصوت تنبيه متكرر.",
+              title: pick(lang, "4. Alerte rouge immédiate", "4. تنبيه أحمر"),
+              text: pick(
+                lang,
+                "En cas de menace : écran rouge, aperçu de la capture, phrase repérée, notification et signal sonore.",
+                "عند الخطر: شاشة حمراء، صورة اللقطة، الجملة المشبوهة، إشعار جهاز، وصوت تنبيه.",
+              ),
             },
           ].map((item) => (
             <div
@@ -1216,31 +1456,40 @@ export function GuardClient() {
           <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-4">
             <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
               <ShieldCheck className="h-4 w-4" />
-              الخصوصية أولًا
+              {pick(lang, "Confidentialité d'abord", "الخصوصية أولًا")}
             </p>
             <p className="mt-2 text-xs leading-6 text-emerald-900/80">
-              لا نحفظ اللقطات على الخادم. الصورة تُعالج في الذاكرة ثم تُنسى.
-              السجل الظاهر في الصفحة يبقى في المتصفح فقط.
+              {pick(
+                lang,
+                "Aucune capture n'est stockée sur nos serveurs. Le journal visible reste uniquement dans la mémoire de l'onglet.",
+                "لا نحفظ اللقطات على الخادم. الصورة تُعالج في الذاكرة ثم تُنسى، والسجل يبقى في المتصفح فقط.",
+              )}
             </p>
           </div>
           <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4">
             <p className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
               <MonitorOff className="h-4 w-4" />
-              أنت تتحكم
+              {pick(lang, "Vous gardez le contrôle", "أنت تتحكم")}
             </p>
             <p className="mt-2 text-xs leading-6 text-amber-900/80">
-              أوقف المشاركة فورًا عند ظهور بيانات حساسة. الميزة لا تعمل بعد
-              إغلاق التبويب أو إيقاف المشاركة من شريط المتصفح.
+              {pick(
+                lang,
+                "Arrêtez le partage dès qu'une information sensible apparaît. L'analyse s'interrompt dès la fermeture de l'onglet.",
+                "أوقف المشاركة فورًا عند ظهور بيانات حساسة. الميزة لا تعمل بعد إغلاق التبويب أو إيقاف المشاركة.",
+              )}
             </p>
           </div>
           <div className="rounded-3xl border border-slate-200 bg-white p-4">
             <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
               <Volume2 className="h-4 w-4" />
-              حدود الميزة
+              {pick(lang, "Limites connues", "حدود الميزة")}
             </p>
             <p className="mt-2 text-xs leading-6 text-slate-600">
-              قد تخطئ في القراءة أو التصنيف، وقد تنتهي حصة Gemini. عندها نعرض
-              تنبيهًا احتياطيًا محليًا بدلًا من ادعاء اليقين.
+              {pick(
+                lang,
+                "L'OCR ou le modèle peuvent se tromper, et le quota Gemini peut être atteint ; une alerte locale prend alors le relais.",
+                "قد تخطئ القراءة أو التصنيف، وقد تنتهي حصة Gemini. عندها نعرض تنبيهًا احتياطيًا محليًا.",
+              )}
             </p>
           </div>
         </section>
@@ -1250,18 +1499,25 @@ export function GuardClient() {
             <div className="max-w-2xl">
               <p className="flex items-center gap-2 text-sm font-bold text-white">
                 <ScanLine className="h-4 w-4 text-brand-300" />
-                هل تريد فحص رابط بدل الشاشة؟
+                {pick(
+                  lang,
+                  "Vous préférez analyser un simple lien ?",
+                  "هل تريد فحص رابط بدل الشاشة؟",
+                )}
               </p>
               <p className="mt-1 text-xs leading-6 text-slate-400">
-                الفحص التقليدي أسرع وأخف. استخدمه للروابط التي وصلتك، واحتفظ
-                بالمراقبة المباشرة للحظات التي تفتح فيها موقعًا أو رسالة مشبوهة.
+                {pick(
+                  lang,
+                  "L'analyseur d'URL est plus léger pour les liens reçus par message. Réservez la protection d'écran aux pages déjà ouvertes.",
+                  "الفحص التقليدي أسرع وأخف. استخدمه للروابط التي وصلتك، واحتفظ بالمراقبة المباشرة للحظات فتح صفحة مشبوهة.",
+                )}
               </p>
             </div>
             <a
               href="/scan"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 transition hover:bg-slate-100"
             >
-              افحص رابطًا
+              {pick(lang, "Analyser un lien", "افحص رابطًا")}
               <CheckCircle2 className="h-4 w-4" />
             </a>
           </div>

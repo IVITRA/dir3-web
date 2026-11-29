@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, Loader2, X } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
+import { pick } from "@/lib/i18n";
 
 interface QrScannerProps {
   onClose: () => void;
@@ -9,6 +11,7 @@ interface QrScannerProps {
 }
 
 export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
+  const { lang } = useLanguage();
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(true);
   const onDecodedRef = useRef(onDecoded);
@@ -39,7 +42,7 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
             onCloseRef.current();
           },
           () => {
-            // تجاهل إطارات الفشل المتكررة
+            // ignore repeated failed decode frames
           },
         );
         setStarting(false);
@@ -47,7 +50,11 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
         if (disposed) return;
         setStarting(false);
         setError(
-          "تعذّر تشغيل الكاميرا. تأكد من السماح بالوصول للكاميرا، أو الصق الرابط يدويًا.",
+          pick(
+            lang,
+            "Impossible de démarrer la caméra. Vérifiez les autorisations ou collez le lien manuellement.",
+            "تعذّر تشغيل الكاميرا. تأكد من السماح بالوصول للكاميرا، أو الصق الرابط يدويًا.",
+          ),
         );
       }
     };
@@ -61,11 +68,11 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
           .stop()
           .then(() => scanner?.clear())
           .catch(() => {
-            // قد تكون الكاميرا توقفت بالفعل
+            // camera already stopped
           });
       }
     };
-  }, []);
+  }, [lang]);
 
   return (
     <div
@@ -79,16 +86,20 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
           <div>
             <h2 id="qr-title" className="flex items-center gap-2 text-lg font-bold text-ink">
               <Camera className="h-5 w-5 text-brand-600" />
-              امسح رمز QR
+              {pick(lang, "Scanner un QR code", "امسح رمز QR")}
             </h2>
             <p className="mt-1 text-sm leading-6 text-slate-600">
-              لا نفتح الرابط تلقائيًا؛ نفحصه أولًا.
+              {pick(
+                lang,
+                "Le lien n'est jamais ouvert automatiquement ; il est d'abord analysé.",
+                "لا نفتح الرابط تلقائيًا؛ نفحصه أولًا.",
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق ماسح QR"
+            aria-label={pick(lang, "Fermer le scanner QR", "إغلاق ماسح QR")}
             className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50"
           >
             <X className="h-5 w-5" />
@@ -102,7 +113,7 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
         {starting && !error && (
           <p className="mt-3 flex items-center justify-center gap-2 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
-            جاري تشغيل الكاميرا...
+            {pick(lang, "Démarrage de la caméra...", "جاري تشغيل الكاميرا...")}
           </p>
         )}
 
@@ -113,8 +124,11 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
         )}
 
         <p className="mt-4 text-xs leading-6 text-slate-500">
-          نصيحة: إذا كان الرمز على شاشة، قرّب الكاميرا وثبّت الهاتف. لا تفتح
-          الروابط من رموز مجهولة المصدر.
+          {pick(
+            lang,
+            "Astuce : stabilisez votre téléphone devant le QR code. N'ouvrez jamais un lien issu d'un QR code inconnu.",
+            "نصيحة: إذا كان الرمز على شاشة، قرّب الكاميرا وثبّت الهاتف. لا تفتح الروابط من رموز مجهولة المصدر.",
+          )}
         </p>
       </div>
     </div>

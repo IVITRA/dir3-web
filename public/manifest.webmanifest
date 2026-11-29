@@ -1,9 +1,9 @@
 {
-  "name": "دِرع — افحص، افهم، احمِ",
-  "short_name": "دِرع",
-  "description": "افحص الروابط والرسائل، افهم أسباب الخطر، وتعلّم كيف تحمي نفسك في 3 دقائق.",
-  "lang": "ar",
-  "dir": "rtl",
+  "name": "Dir3 — Analyser, comprendre, protéger",
+  "short_name": "Dir3",
+  "description": "Analysez les liens suspects, comprenez les risques et protégez vos comptes.",
+  "lang": "fr",
+  "dir": "ltr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -32,20 +32,25 @@
   ],
   "shortcuts": [
     {
-      "name": "افحص رابطًا",
-      "short_name": "افحص",
+      "name": "Analyser un lien",
+      "short_name": "Analyser",
       "url": "/scan",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "تعلّم",
-      "short_name": "تعلّم",
+      "name": "Apprendre",
+      "short_name": "Apprendre",
       "url": "/learn"
     },
     {
-      "name": "أنقذني",
-      "short_name": "أنقذني",
+      "name": "Secours",
+      "short_name": "Secours",
       "url": "/rescue"
+    },
+    {
+      "name": "Protection écran",
+      "short_name": "Écran",
+      "url": "/guard"
     }
   ]
 }

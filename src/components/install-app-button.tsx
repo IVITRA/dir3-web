@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import { useLanguage } from "./language-provider";
+import { pick } from "@/lib/i18n";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -9,6 +11,7 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 export function InstallAppButton() {
+  const { lang } = useLanguage();
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
 
@@ -36,7 +39,7 @@ export function InstallAppButton() {
     return (
       <span className="inline-flex items-center gap-2 rounded-xl bg-brand-50 px-3.5 py-2 text-xs font-semibold text-brand-700">
         <Download className="h-4 w-4" />
-        دِرع مثبّت على جهازك
+        {pick(lang, "Dir3 installé sur votre appareil", "دِرع مثبّت على جهازك")}
       </span>
     );
   }
@@ -55,7 +58,7 @@ export function InstallAppButton() {
       className="inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-semibold text-brand-700 transition hover:bg-brand-100"
     >
       <Download className="h-4 w-4" />
-      ثبّت دِرع كتطبيق
+      {pick(lang, "Installer l'application", "ثبّت دِرع كتطبيق")}
     </button>
   );
 }

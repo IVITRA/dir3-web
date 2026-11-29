@@ -1,3 +1,5 @@
+import type { Lang } from "../i18n";
+
 export type Verdict = "high_risk" | "suspicious" | "no_indicators" | "unknown";
 export type Confidence = "high" | "medium" | "low";
 export type SourceStatus = "hit" | "clean" | "error" | "skipped";
@@ -120,6 +122,7 @@ export interface TrustBreakdown {
 }
 
 export interface ScanResponse {
+  lang?: Lang;
   verdict: Verdict;
   score: number;
   confidence: Confidence;
@@ -145,32 +148,87 @@ export interface ScanErrorResponse {
 
 export type ScanApiResponse = ScanResponse | ScanErrorResponse;
 
-export const verdictLabels: Record<Verdict, string> = {
-  high_risk: "خطر مرتفع",
-  suspicious: "مشبوه",
-  no_indicators: "لم نجد مؤشرات خطر",
-  unknown: "تعذّر التحقق",
+export const verdictLabelsByLang: Record<Lang, Record<Verdict, string>> = {
+  fr: {
+    high_risk: "Risque élevé",
+    suspicious: "Suspect",
+    no_indicators: "Aucun indicateur de risque",
+    unknown: "Vérification impossible",
+  },
+  ar: {
+    high_risk: "خطر مرتفع",
+    suspicious: "مشبوه",
+    no_indicators: "لم نجد مؤشرات خطر",
+    unknown: "تعذّر التحقق",
+  },
 };
 
-export const confidenceLabels: Record<Confidence, string> = {
-  high: "ثقة عالية",
-  medium: "ثقة متوسطة",
-  low: "ثقة منخفضة",
+export const confidenceLabelsByLang: Record<Lang, Record<Confidence, string>> = {
+  fr: {
+    high: "Confiance élevée",
+    medium: "Confiance moyenne",
+    low: "Confiance faible",
+  },
+  ar: {
+    high: "ثقة عالية",
+    medium: "ثقة متوسطة",
+    low: "ثقة منخفضة",
+  },
 };
 
-export const categoryLabels: Record<RiskCategoryKey, string> = {
-  threat: "استخبارات التهديد",
-  identity: "الهوية والانتحال",
-  infrastructure: "البنية التحتية",
-  content: "المحتوى والنماذج",
-  transport: "النقل والترويسات",
-  combo: "تقاطع الإشارات",
+export const categoryLabelsByLang: Record<Lang, Record<RiskCategoryKey, string>> = {
+  fr: {
+    threat: "Renseignement menaces",
+    identity: "Identité & usurpation",
+    infrastructure: "Infrastructure",
+    content: "Contenu & formulaires",
+    transport: "Transport & en-têtes",
+    combo: "Signaux croisés",
+  },
+  ar: {
+    threat: "استخبارات التهديد",
+    identity: "الهوية والانتحال",
+    infrastructure: "البنية التحتية",
+    content: "المحتوى والنماذج",
+    transport: "النقل والترويسات",
+    combo: "تقاطع الإشارات",
+  },
 };
 
-export const severityLabels: Record<SignalSeverity, string> = {
-  critical: "حرج",
-  high: "مرتفع",
-  medium: "متوسط",
-  low: "منخفض",
-  info: "معلومة",
+export const severityLabelsByLang: Record<Lang, Record<SignalSeverity, string>> = {
+  fr: {
+    critical: "Critique",
+    high: "Élevé",
+    medium: "Moyen",
+    low: "Faible",
+    info: "Info",
+  },
+  ar: {
+    critical: "حرج",
+    high: "مرتفع",
+    medium: "متوسط",
+    low: "منخفض",
+    info: "معلومة",
+  },
 };
+
+export function getVerdictLabel(verdict: Verdict, lang: Lang = "fr"): string {
+  return verdictLabelsByLang[lang][verdict];
+}
+
+export function getConfidenceLabel(confidence: Confidence, lang: Lang = "fr"): string {
+  return confidenceLabelsByLang[lang][confidence];
+}
+
+export function getCategoryLabel(key: RiskCategoryKey, lang: Lang = "fr"): string {
+  return categoryLabelsByLang[lang][key];
+}
+
+export function getSeverityLabel(severity: SignalSeverity, lang: Lang = "fr"): string {
+  return severityLabelsByLang[lang][severity];
+}
+
+export const verdictLabels = verdictLabelsByLang.fr;
+export const confidenceLabels = confidenceLabelsByLang.fr;
+export const categoryLabels = categoryLabelsByLang.fr;
+export const severityLabels = severityLabelsByLang.fr;

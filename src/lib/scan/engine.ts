@@ -9,6 +9,8 @@ import {
 } from "./net";
 import { collectLiveEvidence, type LiveEvidence } from "./live";
 import { ScanInputError } from "./errors";
+import { localizeScanResponse } from "./localize";
+import type { Lang } from "../i18n";
 import type { ProviderOptions } from "./providers";
 import type {
   BrandMatch,
@@ -1473,10 +1475,15 @@ function countEvidence(evidence: LiveEvidence): number {
   return count;
 }
 
+export interface AnalyzeOptions extends ProviderOptions {
+  lang?: Lang;
+}
+
 export async function analyzeUrl(
   rawUrl: string,
-  options: ProviderOptions = {},
+  options: AnalyzeOptions = {},
 ): Promise<ScanResponse> {
+  const lang: Lang = options.lang ?? "fr";
   const input = normalizeInput(rawUrl);
 
   if (isPrivateHost(input.host)) {
@@ -1691,7 +1698,8 @@ export async function analyzeUrl(
     })
     .slice(0, 9);
 
-  return {
+  const response: ScanResponse = {
+    lang,
     verdict,
     score,
     confidence,
@@ -1719,4 +1727,6 @@ export async function analyzeUrl(
     },
     details: buildDetails(evidence, age),
   };
+
+  return localizeScanResponse(response, lang);
 }

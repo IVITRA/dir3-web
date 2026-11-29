@@ -1,9 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Arabic } from "next/font/google";
+import { IBM_Plex_Sans_Arabic, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import { LanguageProvider } from "@/components/language-provider";
+import { getDir, pick } from "@/lib/i18n";
+import { getServerLang } from "@/lib/i18n-server";
+
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+});
 
 const ibmPlex = IBM_Plex_Sans_Arabic({
   variable: "--font-ibm-plex-arabic",
@@ -14,68 +24,81 @@ const ibmPlex = IBM_Plex_Sans_Arabic({
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-const title = "دِرع — افحص، افهم، احمِ";
-const description =
-  "دِرع تطبيق عربي يفحص الروابط والرسائل، يشرح أسباب الخطر، ويعلّمك كيف تحمي نفسك — في 3 دقائق.";
+export async function generateMetadata(): Promise<Metadata> {
+  const lang = await getServerLang();
+  const title = pick(
+    lang,
+    "Dir3 — Analyser, comprendre, protéger",
+    "دِرع — افحص، افهم، احمِ",
+  );
+  const description = pick(
+    lang,
+    "Dir3 analyse les liens suspects en direct, explique clairement les indices de risque et vous aide à sécuriser vos comptes.",
+    "دِرع تطبيق يفحص الروابط والرسائل، يشرح أسباب الخطر، ويعلّمك كيف تحمي حساباتك.",
+  );
+  const brandName = pick(lang, "Dir3", "دِرع");
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: {
-    default: title,
-    template: "%s | دِرع",
-  },
-  description,
-  applicationName: "دِرع",
-  keywords: [
-    "أمن سيبراني",
-    "فحص الروابط",
-    "التصيد الاحتيالي",
-    "حماية الحساب",
-    "أمان الأطفال",
-    "دِرع",
-    "Dir3",
-  ],
-  authors: [{ name: "دِرع" }],
-  creator: "دِرع",
-  openGraph: {
-    type: "website",
-    locale: "ar_SA",
-    url: "/",
-    siteName: "دِرع",
-    title,
+  return {
+    metadataBase: new URL(siteUrl),
+    title: {
+      default: title,
+      template: `%s | ${brandName}`,
+    },
     description,
-    images: [
-      {
-        url: "/icons/icon-512.png",
-        width: 512,
-        height: 512,
-        alt: "دِرع",
-      },
+    applicationName: brandName,
+    keywords: [
+      "cybersécurité",
+      "analyse de lien",
+      "anti-phishing",
+      "hameçonnage",
+      "sécurité en ligne",
+      "فحص الروابط",
+      "التصيد الاحتيالي",
+      "Dir3",
+      "دِرع",
     ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title,
-    description,
-    images: ["/icons/icon-512.png"],
-  },
-  icons: {
-    icon: [
-      { url: "/icons/icon.svg", type: "image/svg+xml" },
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-    ],
-    apple: "/icons/apple-touch-icon.png",
-  },
-  manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
-    title: "دِرع",
-  },
-  formatDetection: {
-    telephone: false,
-  },
-};
+    authors: [{ name: brandName }],
+    creator: brandName,
+    openGraph: {
+      type: "website",
+      locale: pick(lang, "fr_FR", "ar_SA"),
+      url: "/",
+      siteName: brandName,
+      title,
+      description,
+      images: [
+        {
+          url: "/icons/icon-512.png",
+          width: 512,
+          height: 512,
+          alt: brandName,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/icons/icon-512.png"],
+    },
+    icons: {
+      icon: [
+        { url: "/icons/icon.svg", type: "image/svg+xml" },
+        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      ],
+      apple: "/icons/apple-touch-icon.png",
+    },
+    manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: brandName,
+    },
+    formatDetection: {
+      telephone: false,
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#0f766e",
@@ -84,20 +107,25 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const lang = await getServerLang();
+  const dir = getDir(lang);
+
   return (
     <html
-      lang="ar"
-      dir="rtl"
-      className={`${ibmPlex.variable} h-full antialiased`}
+      lang={lang}
+      dir={dir}
+      className={`${jakarta.variable} ${ibmPlex.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-slate-50 text-ink">
-        <SiteHeader />
-        <main className="flex-1">{children}</main>
-        <SiteFooter />
-        <ServiceWorkerRegister />
+        <LanguageProvider initialLang={lang}>
+          <SiteHeader />
+          <main className="flex-1">{children}</main>
+          <SiteFooter />
+          <ServiceWorkerRegister />
+        </LanguageProvider>
       </body>
     </html>
   );

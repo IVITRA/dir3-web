@@ -29,6 +29,12 @@ const OVERLAY_MARKERS = [
   "اللقطة المرصودة",
   "متابعة المراقبة",
   "كتم 5 دقائق",
+  "Stop ! Risque d'arnaque détecté",
+  "Pourquoi cette alerte ?",
+  "Que faire maintenant ?",
+  "Capture détectée",
+  "Continuer la surveillance",
+  "Muet 5 min",
 ];
 
 export type OwnSiteReason = "host" | "overlay";

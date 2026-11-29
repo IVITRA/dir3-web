@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, Lightbulb, ScanLine, ShieldCheck } from "lucide-react";
+import { ArrowRight, Clock, Lightbulb, ScanLine, ShieldCheck } from "lucide-react";
 import { BackLink } from "@/components/page-header";
 import { LessonQuiz } from "@/components/learn/lesson-quiz";
-import { getLesson, lessons } from "@/lib/lessons";
+import { pick } from "@/lib/i18n";
+import { getServerLang } from "@/lib/i18n-server";
+import { getLesson, getLessons } from "@/lib/lessons";
 
 export function generateStaticParams() {
-  return lessons.map((lesson) => ({ slug: lesson.slug }));
+  return getLessons("fr").map((lesson) => ({ slug: lesson.slug }));
 }
 
 export async function generateMetadata({
@@ -16,10 +18,11 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const lesson = getLesson(slug);
+  const lang = await getServerLang();
+  const lesson = getLesson(slug, lang);
 
   if (!lesson) {
-    return { title: "الدرس غير موجود" };
+    return { title: pick(lang, "Leçon introuvable", "الدرس غير موجود") };
   }
 
   return {
@@ -34,7 +37,9 @@ export default async function LessonPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const lesson = getLesson(slug);
+  const lang = await getServerLang();
+  const lessons = getLessons(lang);
+  const lesson = getLesson(slug, lang);
 
   if (!lesson) {
     notFound();
@@ -45,7 +50,7 @@ export default async function LessonPage({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
-      <BackLink href="/learn" label="كل الدروس" />
+      <BackLink href="/learn" label={pick(lang, "Toutes les leçons", "كل الدروس")} />
 
       <header className="mt-5">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -57,10 +62,16 @@ export default async function LessonPage({
             {lesson.duration}
           </span>
           <span className="text-slate-300">·</span>
-          <span>درس {currentIndex + 1} من {lessons.length}</span>
+          <span>
+            {pick(
+              lang,
+              `Leçon ${currentIndex + 1} sur ${lessons.length}`,
+              `درس ${currentIndex + 1} من ${lessons.length}`,
+            )}
+          </span>
         </div>
 
-        <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">
+        <h1 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-ink sm:text-4xl">
           {lesson.title}
         </h1>
         <p className="mt-3 text-sm leading-8 text-slate-600 sm:text-base">{lesson.summary}</p>
@@ -90,7 +101,7 @@ export default async function LessonPage({
                 <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-inset ring-amber-100">
                   <p className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
                     <Lightbulb className="h-4 w-4" />
-                    خذها معك
+                    {pick(lang, "À retenir", "خذها معك")}
                   </p>
                   <ul className="mt-2 space-y-1.5">
                     {section.tips.map((tip) => (
@@ -121,10 +132,18 @@ export default async function LessonPage({
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold text-ink">
             <ShieldCheck className="h-5 w-5 text-brand-700" />
-            طبّقها الآن على رابط حقيقي
+            {pick(
+              lang,
+              "Mettez-le en pratique sur un vrai lien",
+              "طبّقها الآن على رابط حقيقي",
+            )}
           </h2>
           <p className="mt-1.5 text-xs leading-6 text-slate-600">
-            افحص رابطًا وصلك مؤخرًا. لا تفتحه — الصقه في دِرع أولًا.
+            {pick(
+              lang,
+              "Analysez un lien reçu récemment sans l'ouvrir : collez-le d'abord dans Dir3.",
+              "افحص رابطًا وصلك مؤخرًا. لا تفتحه — الصقه في دِرع أولًا.",
+            )}
           </p>
         </div>
         <Link
@@ -132,24 +151,18 @@ export default async function LessonPage({
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-700"
         >
           <ScanLine className="h-4 w-4" />
-          افحص رابطًا
+          {pick(lang, "Analyser un lien", "افحص رابطًا")}
         </Link>
       </div>
 
       <nav className="mt-8 flex items-center justify-between gap-3 border-t border-slate-200 pt-5">
-        <Link
-          href="/learn"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-brand-700"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          كل الدروس
-        </Link>
+        <BackLink href="/learn" label={pick(lang, "Toutes les leçons", "كل الدروس")} />
         <Link
           href={`/learn/${nextLesson.slug}`}
           className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-700 hover:underline"
         >
-          الدرس التالي: {nextLesson.title}
-          <ArrowLeft className="h-4 w-4" />
+          {pick(lang, `Leçon suivante : ${nextLesson.title}`, `الدرس التالي: ${nextLesson.title}`)}
+          <ArrowRight className="h-4 w-4 rtl:rotate-180" />
         </Link>
       </nav>
     </div>

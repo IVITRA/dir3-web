@@ -1,4 +1,5 @@
 import { analyzeUrl, ScanInputError } from "../../src/lib/scan/engine";
+import { localizeScanError } from "../../src/lib/scan/localize";
 
 interface Env {
   URLHAUS_AUTH_KEY?: string;
@@ -79,11 +80,20 @@ const worker = {
       );
     }
 
-    const rawUrl = (body as { url?: unknown } | null)?.url;
+    const payload = body as { url?: unknown; lang?: unknown } | null;
+    const rawUrl = payload?.url;
+    const lang = payload?.lang === "ar" ? "ar" : "fr";
 
     if (typeof rawUrl !== "string" || !rawUrl.trim() || rawUrl.length > 4096) {
       return json(
-        { error: "invalid_url", message: "أدخل رابطًا صالحًا (حتى 4096 حرفًا)." },
+        {
+          error: "invalid_url",
+          message: localizeScanError(
+            "invalid_url",
+            "أدخل رابطًا صالحًا (حتى 4096 حرفًا).",
+            lang,
+          ),
+        },
         400,
         env,
       );
@@ -94,12 +104,20 @@ const worker = {
         urlhausAuthKey: env.URLHAUS_AUTH_KEY,
         urlhausDisabled: env.URLHAUS_DISABLED === "1",
         safeBrowsingKey: env.SAFE_BROWSING_API_KEY,
+        lang,
       });
 
       return json(result, 200, env);
     } catch (error) {
       if (error instanceof ScanInputError) {
-        return json({ error: error.code, message: error.message }, 400, env);
+        return json(
+          {
+            error: error.code,
+            message: localizeScanError(error.code, error.message, lang),
+          },
+          400,
+          env,
+        );
       }
 
       console.error("scan_failed", error);
@@ -107,7 +125,11 @@ const worker = {
       return json(
         {
           error: "scan_failed",
-          message: "تعذّر إكمال الفحص الآن. حاول مرة أخرى بعد قليل.",
+          message: localizeScanError(
+            "scan_failed",
+            "تعذّر إكمال الفحص الآن. حاول مرة أخرى بعد قليل.",
+            lang,
+          ),
         },
         500,
         env,
