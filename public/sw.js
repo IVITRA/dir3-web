@@ -1,4 +1,4 @@
-const CACHE = "dir3-v2";
+const CACHE = "dir3-v3";
 const PRECACHE = [
   "/",
   "/learn",
@@ -38,6 +38,15 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
   if (url.pathname === "/sw.js") return;
+
+  // طلبات RSC تحمل لغة الصفحة من الكوكيز. لا نخزّنها أبدًا،
+  // وإلا عادت النسخة القديمة بعد تبديل اللغة أو تغيير الجلسة.
+  const isRsc =
+    request.headers.get("RSC") === "1" ||
+    request.headers.has("Next-Router-State-Tree") ||
+    request.headers.has("Next-Router-Prefetch") ||
+    url.searchParams.has("_rsc");
+  if (isRsc) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
