@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>دِرع — التحقق قبل الفتح</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="gate.css">
+</head>
+<body data-phase="loading">
+  <main class="gate">
+    <header class="gate-header">
+      <div class="brand">
+        <img src="icons/icon-48.png" alt="" class="brand-mark" width="36" height="36">
+        <span class="brand-name" id="brandName">دِرع</span>
+      </div>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
+        <button type="button" data-lang="fr" aria-pressed="false">Français</button>
+      </div>
+    </header>
+
+    <section class="gate-card card" aria-live="polite">
+      <div class="status-icon" id="statusIcon" aria-hidden="true">…</div>
+      <p class="eyebrow" id="eyebrow">فحص أمان</p>
+      <h1 id="title">نتحقق من الرابط قبل فتحه…</h1>
+      <p class="subtitle" id="subtitle">قد يستغرق الفحص بضع ثوانٍ. لا تُدخل أي بيانات حتى يكتمل.</p>
+
+      <div class="host-strip" id="hostStrip" hidden>
+        <span class="host" id="host"></span>
+      </div>
+
+      <div class="meta" id="meta" hidden>
+        <span class="chip chip-unknown" id="verdictChip"></span>
+        <span class="meta-item" id="score"></span>
+        <span class="meta-item" id="confidence"></span>
+      </div>
+
+      <div class="progress" id="progress" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="progressText"></p>
+        <p class="elapsed" id="elapsed"></p>
+      </div>
+
+      <div class="reasons" id="reasons" hidden>
+        <h2 id="reasonsTitle">أهم المؤشرات</h2>
+        <ul id="reasonsList"></ul>
+      </div>
+
+      <p class="advice" id="advice" hidden></p>
+      <p class="note" id="note" hidden></p>
+
+      <div class="actions" id="actions"></div>
+    </section>
+
+    <footer class="gate-footer">
+      <p id="privacyNote">دِرع لا يحفظ عنوان URL الكامل. تُحفظ الحالة مؤقتًا في جلسة المتصفح فقط.</p>
+      <p class="tiny" id="brandFooter">حماية من التصيّد والاحتيال</p>
+    </footer>
+  </main>
+
+  <script type="module" src="gate.js"></script>
+</body>
+</html>

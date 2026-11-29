@@ -98,6 +98,19 @@ export async function recognizeFrame(
   };
 }
 
+export async function recognizeImage(image: Blob): Promise<OcrResult> {
+  await warmupOcr();
+  const worker = await workerPromise;
+  if (!worker) return { text: "", confidence: 0 };
+
+  const result = await worker.recognize(image, {}, { text: true });
+
+  return {
+    text: repairArabicOcr(result.data.text ?? ""),
+    confidence: result.data.confidence ?? 0,
+  };
+}
+
 export async function terminateOcr(): Promise<void> {
   const current = workerPromise;
   workerPromise = null;

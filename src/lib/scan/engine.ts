@@ -10,6 +10,7 @@ import {
 import { collectLiveEvidence, type LiveEvidence } from "./live";
 import { ScanInputError } from "./errors";
 import { localizeScanResponse } from "./localize";
+import { detectPressurePhrases } from "./arabic-pressure";
 import type { Lang } from "../i18n";
 import type { ProviderOptions } from "./providers";
 import type {
@@ -772,6 +773,27 @@ function collectContentSignals(
       7,
       "الصفحة تطلب بيانات حساسة لكنها بلا صفحات تعريف أو خصوصية أو تواصل.",
     );
+  }
+
+  // صياغة الضغط العربية نمط تصيّد لا يرد في صفحة مشروعة. نفحص عنوان
+  // الصفحة ووصفها ومقطع نصها، ونرفع الوزن عندما تتكرر العبارات أو توجد
+  // بيانات حساسة على الصفحة نفسها.
+  if (!page.challengePage) {
+    const pressure = detectPressurePhrases(
+      `${page.title ?? ""} ${page.description ?? ""} ${page.textSample}`,
+    );
+
+    if (pressure.length > 0) {
+      const repeated = pressure.length >= 2 || hasCredentials;
+
+      collector.add(
+        "arabic_pressure",
+        "content",
+        repeated ? "medium" : "low",
+        repeated ? 16 : 8,
+        `الصفحة تستخدم صياغة ضغط شائعة في التصيّد بالعربية: ${pressure.join("، ")}.`,
+      );
+    }
   }
 
   const brand = brandSeverity(page.brandMatch, hasCredentials);

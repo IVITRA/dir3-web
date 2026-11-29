@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>دِرع — الإعدادات</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="options">
+    <header class="options-header">
+      <div class="brand">
+        <img src="icons/icon-48.png" alt="" class="brand-mark" width="40" height="40">
+        <div>
+          <span class="brand-name" data-i18n="brand">دِرع</span>
+          <span class="version" data-i18n="version">الإصدار 2.0.0</span>
+        </div>
+      </div>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
+        <button type="button" data-lang="fr" aria-pressed="false">Français</button>
+      </div>
+    </header>
+
+    <section class="hero card">
+      <h1 data-i18n="title">إعدادات دِرع</h1>
+      <p class="muted" data-i18n="subtitle">
+        تحكم في طريقة فحص المواقع وحظرها قبل فتحها.
+      </p>
+    </section>
+
+    <form id="settingsForm" novalidate>
+      <section class="card">
+        <h2 data-i18n="protectionTitle">الحماية</h2>
+
+        <div class="row row-between">
+          <div class="row-text">
+            <strong data-i18n="protectionEnabled">تفعيل الحماية التلقائية</strong>
+            <small data-i18n="protectionEnabledHint">
+              اعترض التنقلات وافحص كل موقع قبل فتحه.
+            </small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="protectionEnabled" checked>
+            <span class="slider" aria-hidden="true"></span>
+            <span class="sr-only" data-i18n="protectionEnabled">تفعيل الحماية التلقائية</span>
+          </label>
+        </div>
+
+        <div class="row">
+          <input type="checkbox" id="blockSuspicious" checked>
+          <div class="row-text">
+            <strong data-i18n="blockSuspicious">حظر المواقع المشبوهة</strong>
+            <small data-i18n="blockSuspiciousHint">
+              عند التعطيل، تُفتح المواقع المشبوهة بعد عرض النتيجة بدل حظرها. تبقى مواقع الخطر المرتفع محظورة.
+            </small>
+          </div>
+        </div>
+
+        <label class="field">
+          <span data-i18n="failMode">عند تعذّر الفحص</span>
+          <select id="failMode">
+            <option value="ask" data-i18n="failAsk">اسألني قبل الفتح</option>
+            <option value="block" data-i18n="failBlock">لا تفتح الرابط</option>
+            <option value="allow" data-i18n="failAllow">افتح الرابط</option>
+          </select>
+          <small data-i18n="failHint">
+            يُستخدم عندما يتعذّر على خادم دِرع إكمال الفحص.
+          </small>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="allowlistTitle">الاستثناءات</h2>
+        <p class="muted" data-i18n="allowlistHint">
+          أضف نطاقًا واحدًا في كل سطر لفتحه دون فحص. مثال: example.com
+        </p>
+        <textarea
+          id="allowlist"
+          rows="6"
+          dir="ltr"
+          spellcheck="false"
+          placeholder="example.com"
+          data-i18n-placeholder="allowlistPlaceholder"
+        ></textarea>
+        <p class="muted" data-i18n="allowlistNote">
+          تُطبّق الاستثناءات على النطاق وكل نطاقاته الفرعية. لا تضف نطاقات لا تثق بها.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="privacyTitle">الخصوصية والصلاحيات</h2>
+        <p class="muted" data-i18n="privacyText">
+          تُحفظ نتائج الفحص مؤقتًا في جلسة المتصفح وتُحذف عند إغلاقه. لا نحفظ المسارات أو معاملات الاستعلام.
+        </p>
+        <p class="muted" data-i18n="permissionsText">
+          تحتاج الإضافة إلى قراءة عناوين التنقل واعتراضها قبل فتح الصفحة. لا يُرسل عنوان URL كامل إلى خادم دِرع إلا عند الفحص، ولا يُحفظ بشكل دائم.
+        </p>
+        <div class="row row-between">
+          <div class="row-text">
+            <strong data-i18n="clearCache">مسح ذاكرة الفحص</strong>
+            <small data-i18n="clearCacheHint">
+              احذف النتائج المؤقتة لإجبار الإضافة على فحص المواقع من جديد.
+            </small>
+          </div>
+          <button type="button" class="btn btn-secondary" id="clearCacheBtn" data-i18n="clearCacheAction">
+            مسح
+          </button>
+        </div>
+      </section>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="saveBtn" data-i18n="save">
+          حفظ الإعدادات
+        </button>
+        <button type="button" class="btn btn-secondary" id="resetBtn" data-i18n="reset">
+          إعادة التعيين
+        </button>
+        <span class="save-status" id="saveStatus" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+
+    <footer class="options-footer">
+      <a href="https://dir3-web.vercel.app/" target="_blank" rel="noopener" data-i18n="website">
+        زيارة موقع دِرع
+      </a>
+    </footer>
+  </main>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

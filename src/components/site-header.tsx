@@ -29,7 +29,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link
           href="/"
-          aria-label={pick(lang, "Dir3 — Accueil", "دِرع — الرئيسية")}
+          aria-label={pick(lang, "Bouclier — Accueil", "دِرع — الرئيسية")}
           onClick={() => setOpen(false)}
         >
           <Logo />

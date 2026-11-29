@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>دِرع — فحص سريع</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="popup-header">
+    <div class="brand">
+      <img src="icons/icon-48.png" alt="" class="brand-mark" width="34" height="34">
+      <span class="brand-name" data-i18n="brand">دِرع</span>
+    </div>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
+      <button type="button" data-lang="fr" aria-pressed="false">Français</button>
+    </div>
+  </header>
+
+  <main class="popup">
+    <section class="card status-card">
+      <div class="status-head">
+        <div>
+          <p class="label" data-i18n="protection">الحماية</p>
+          <p class="status-value" id="protectionLabel" data-i18n="protectionOn">مفعّلة</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="protectionToggle" checked>
+          <span class="slider" aria-hidden="true"></span>
+          <span class="sr-only" data-i18n="toggleProtection">تفعيل الحماية</span>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <p class="label" data-i18n="currentSite">الموقع الحالي</p>
+      <p class="host" id="tabHost" dir="ltr">—</p>
+
+      <div class="status-row" id="tabVerdict" hidden>
+        <span class="chip" id="tabChip"></span>
+        <span class="meta" id="tabScore"></span>
+      </div>
+
+      <p class="muted" id="tabHint" data-i18n="tabHint">افتح موقعًا لترى حالته.</p>
+
+      <div class="inline-actions">
+        <button class="btn btn-secondary btn-sm" type="button" id="scanTabBtn" data-i18n="scanCurrent">افحص الصفحة الحالية</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="recheckBtn" data-i18n="recheck" hidden>إعادة الفحص</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="scanTitle">افحص رابطًا</h2>
+      <p class="muted" data-i18n="scanHint">ألصق رابطًا لفحصه قبل فتحه.</p>
+
+      <form id="scanForm" novalidate>
+        <input
+          type="text"
+          id="urlInput"
+          dir="ltr"
+          inputmode="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="https://example.com"
+          data-i18n-placeholder="urlPlaceholder"
+        >
+        <button class="btn btn-primary" type="submit" id="scanBtn" data-i18n="scan">افحص</button>
+      </form>
+
+      <div class="result" id="result" hidden>
+        <div class="result-head">
+          <span class="chip" id="resultChip"></span>
+          <span class="meta" id="resultScore"></span>
+        </div>
+        <p class="host" id="resultHost" dir="ltr"></p>
+        <p class="muted" id="resultConfidence"></p>
+        <ul class="reasons" id="resultReasons"></ul>
+        <p class="note" id="resultNote" hidden></p>
+        <div class="result-actions" id="resultActions"></div>
+      </div>
+    </section>
+
+    <footer class="popup-footer">
+      <button class="link-btn" type="button" id="optionsBtn" data-i18n="settings">الإعدادات</button>
+      <a href="https://dir3-web.vercel.app/" target="_blank" rel="noopener" data-i18n="website">الموقع الكامل</a>
+    </footer>
+  </main>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

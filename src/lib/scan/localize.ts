@@ -212,6 +212,8 @@ function translateReasonText(reason: ScanReason): string {
       return "La page demande une phrase de récupération de portefeuille ou une clé privée — aucun site légitime ne doit l'exiger.";
     case "otp_form":
       return "La page demande un code de vérification (OTP) ou code de sécurité.";
+    case "arabic_pressure":
+      return "La page emploie une formulation de pression typique de l'hameçonnage en arabe (compte suspendu, action urgente).";
     case "hidden_iframe":
     case "hidden_iframes": {
       const m = text.match(/^(\d+)/);
@@ -821,6 +823,7 @@ export function localizeScanError(code: string | undefined, fallback: string, la
     not_found: "Point de terminaison introuvable.",
     method_not_allowed: "Méthode POST requise.",
     payload_too_large: "Requête trop volumineuse.",
+    rate_limited: "Trop de requêtes en peu de temps. Patientez une minute puis réessayez.",
   };
 
   if (code && map[code]) return map[code];

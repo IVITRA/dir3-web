@@ -9,5 +9,17 @@
   "vars": {
     "URLHAUS_DISABLED": "0",
     "ALLOWED_ORIGIN": "https://dir3-web.vercel.app"
-  }
+  },
+  // حدّ معدّل لكل زائر: فحص واحد يستهلك حتى 25 طلبًا فرعيًا، لذا نمنع
+  // الطلبات المتلاحقة من استنزاف حصة المصادر أو حدود المزوّدين.
+  "ratelimits": [
+    {
+      "name": "SCAN_RATE_LIMITER",
+      "namespace_id": "2101",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    }
+  ]
 }

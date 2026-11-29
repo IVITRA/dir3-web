@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { analyzeUrl, ScanInputError } from "@/lib/scan/engine";
 import { localizeScanError, localizeScanResponse } from "@/lib/scan/localize";
+import { ENGINE_VERSION } from "@/lib/scan/version";
 import type { ScanResponse } from "@/lib/scan/types";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +72,26 @@ export async function POST(request: Request) {
 
       if (data && typeof data === "object") {
         const engine = response.headers.get("x-dir3-engine");
-        const headers = engine ? { ...noStore, "X-Dir3-Engine": engine } : noStore;
+        const workerVersion = response.headers.get("x-bouclier-engine-version");
+        const cacheStatus = response.headers.get("x-bouclier-cache");
+        const versionMismatch =
+          Boolean(workerVersion) && workerVersion !== ENGINE_VERSION;
+
+        if (versionMismatch) {
+          // المحرك يعمل في مكانين؛ الاختلاف يعني أن الـWorker لم يُنشر بعد.
+          console.warn("scan_engine_version_mismatch", {
+            workerVersion,
+            appVersion: ENGINE_VERSION,
+          });
+        }
+
+        const headers: Record<string, string> = {
+          ...noStore,
+          ...(engine ? { "X-Dir3-Engine": engine } : {}),
+          ...(workerVersion ? { "X-Bouclier-Engine-Version": workerVersion } : {}),
+          ...(cacheStatus ? { "X-Bouclier-Cache": cacheStatus } : {}),
+          ...(versionMismatch ? { "X-Bouclier-Engine-Mismatch": "1" } : {}),
+        };
 
         if (response.ok && "verdict" in data) {
           return NextResponse.json(

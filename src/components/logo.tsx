@@ -36,7 +36,7 @@ export function Logo({
       />
       <span className="leading-none">
         <span className="block text-xl font-extrabold tracking-tight text-ink">
-          {isFr ? "Dir3" : "دِرع"}
+          {isFr ? "Bouclier" : "دِرع"}
         </span>
         {!compact && (
           <span className="mt-1 hidden text-[10px] font-semibold tracking-[0.2em] text-slate-400 sm:block">

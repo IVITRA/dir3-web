@@ -18,6 +18,7 @@ import type { ScanApiResponse, ScanResponse, Verdict } from "@/lib/scan/types";
 import { getVerdictLabel } from "@/lib/scan/types";
 import { VerdictCard } from "./verdict-card";
 import { QrScanner } from "./qr-scanner";
+import { ImageScan } from "./image-scan";
 import { useLanguage } from "@/components/language-provider";
 import { pick, type Lang } from "@/lib/i18n";
 
@@ -337,6 +338,13 @@ export function ScanClient({
         </form>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <ImageScan
+            onUrl={(value) => {
+              setUrl(value);
+              void runScan(value);
+            }}
+            onError={setError}
+          />
           <button
             type="button"
             onClick={() => setShowQr(true)}
