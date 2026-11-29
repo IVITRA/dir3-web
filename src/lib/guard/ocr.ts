@@ -1,3 +1,5 @@
+import { repairArabicOcr } from "./arabic";
+
 export interface OcrProgress {
   stage: "loading" | "reading" | "ready";
   progress: number;
@@ -70,9 +72,9 @@ export async function warmupOcr(): Promise<void> {
 function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise((resolve) => {
     try {
-      // JPEG يقلل حجم النقل إلى عامل OCR مقارنة بـ PNG/base64،
-      // ويحافظ على وضوح النص عند جودة 92%.
-      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.92);
+      // الصورة بعد العتبة أبيض/أسود، وPNG يحفظ حدود الحروف من
+      // ضجيج JPEG. وحجمه هنا أصغر غالبًا من JPEG بجودة عالية.
+      canvas.toBlob((blob) => resolve(blob), "image/png");
     } catch {
       resolve(null);
     }
@@ -90,7 +92,8 @@ export async function recognizeFrame(
   const result = await worker.recognize(blob ?? canvas, {}, { text: true });
 
   return {
-    text: result.data.text ?? "",
+    // نصلح حدود الكلمات وأخطاء العربية الشائعة قبل أي تحليل.
+    text: repairArabicOcr(result.data.text ?? ""),
     confidence: result.data.confidence ?? 0,
   };
 }

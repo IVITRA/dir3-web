@@ -25,6 +25,7 @@ import {
 import { AlertOverlay } from "./alert-overlay";
 import { captureVideoFrame, signatureDistance } from "@/lib/guard/frame";
 import { analyzeLocally } from "@/lib/guard/heuristics";
+import { isOwnSiteText } from "@/lib/guard/self-site";
 import {
   recognizeFrame,
   setOcrProgressListener,
@@ -42,7 +43,7 @@ interface ActivityItem {
   at: number;
   score: number;
   signals: string[];
-  status: "safe" | "checking" | "checked" | "risk" | "error";
+  status: "safe" | "ignored" | "checking" | "checked" | "risk" | "error";
   note: string;
 }
 
@@ -69,6 +70,11 @@ const activityMeta: Record<
     label: "لا إشارات",
     className: "bg-emerald-50 text-emerald-700 ring-emerald-200",
     dot: "bg-emerald-500",
+  },
+  ignored: {
+    label: "تم تجاهلها",
+    className: "bg-slate-50 text-slate-500 ring-slate-200",
+    dot: "bg-slate-300",
   },
   checking: {
     label: "جارٍ التحقق",
@@ -603,6 +609,21 @@ export function GuardClient() {
         setOcrStage("ready");
         setOcrProgress(1);
         setOcrConfidence(Math.round(confidence));
+
+        if (isOwnSiteText(text)) {
+          setStats((previous) => ({
+            ...previous,
+            localChecks: previous.localChecks + 1,
+          }));
+          addActivity({
+            score: 0,
+            signals: [],
+            status: "ignored",
+            note: "لقطة تعرض موقع دِرع نفسه؛ تم تجاهلها دون إرسالها إلى Gemini.",
+          });
+          schedule();
+          return;
+        }
 
         const local = analyzeLocally(text, confidence);
         const shouldCheck =
@@ -1149,7 +1170,7 @@ export function GuardClient() {
             {
               icon: Eye,
               title: "1. لقطة عند التغيّر",
-              text: "نلتقط الشاشة كل بضع ثوانٍ، ونتجاهل اللقطات المتطابقة لتقليل العمل والاستهلاك.",
+              text: "نلتقط الشاشة كل بضع ثوانٍ، ونتجاهل اللقطات المتطابقة. وإذا كانت الشاشة تعرض موقع دِرع نفسه، نتجاهل اللقطة دون تحليل.",
             },
             {
               icon: Cpu,

@@ -483,7 +483,13 @@ function containsTerm(haystack: string, term: string): boolean {
     );
   }
 
-  return haystack.includes(needle);
+  if (haystack.includes(needle)) return true;
+
+  // Tesseract يدمج حدود الكلمات العربية أحيانًا («رمزالتحقق»).
+  // نطابق أيضًا بعد حذف المسافات، حتى لا تفوت الإشارة بسبب الدمج.
+  const compactHaystack = haystack.replace(/\s+/g, "");
+  const compactNeedle = needle.replace(/\s+/g, "");
+  return compactNeedle.length > 0 && compactHaystack.includes(compactNeedle);
 }
 
 function splitLines(text: string): string[] {

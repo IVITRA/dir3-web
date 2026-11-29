@@ -61,21 +61,46 @@ function averageLuminance(source: HTMLCanvasElement): number {
   return total / (pixels.length / 4);
 }
 
+const OCR_CONTRAST = 1.35;
+// العتبة تحوّل النص إلى أبيض/أسود، فتقرأ Tesseract خطوط الواجهات
+// الرقيقة أوضح بكثير من التدرج الرمادي وحده.
+const OCR_THRESHOLD = 170;
+
 /**
- * تكبير النص الصغير، تحويله لتدرج رمادي، رفع التباين، وعكس الوضع الداكن.
- * Tesseract نفسه يوصي برفع دقة الصورة قبل القراءة.
+ * تكبير النص الصغير، تحويله لتدرج رمادي، رفع التباين، عكس الوضع الداكن،
+ * ثم عتبة ثنائية. Tesseract نفسه يوصي برفع دقة الصورة قبل القراءة.
  */
 function enhanceForOcr(source: HTMLCanvasElement): HTMLCanvasElement {
   const canvas = createCanvas(source.width, source.height);
-  const context = canvas.getContext("2d", { alpha: false });
+  const context = canvas.getContext("2d", {
+    alpha: false,
+    willReadFrequently: true,
+  });
   if (!context) return source;
 
   const isDark = averageLuminance(source) < 105;
 
-  context.filter = `${isDark ? "invert(1) " : ""}grayscale(1) contrast(1.35)`;
   context.drawImage(source, 0, 0);
-  context.filter = "none";
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  const data = image.data;
 
+  for (let index = 0; index < data.length; index += 4) {
+    let gray =
+      data[index] * 0.299 +
+      data[index + 1] * 0.587 +
+      data[index + 2] * 0.114;
+
+    if (isDark) gray = 255 - gray;
+    gray = (gray - 128) * OCR_CONTRAST + 128;
+
+    const value = gray >= OCR_THRESHOLD ? 255 : 0;
+    data[index] = value;
+    data[index + 1] = value;
+    data[index + 2] = value;
+    data[index + 3] = 255;
+  }
+
+  context.putImageData(image, 0, 0);
   return canvas;
 }
 
