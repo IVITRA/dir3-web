@@ -36,9 +36,14 @@ async function createOcrWorker(): Promise<OcrWorker> {
   // دقة أعلى من النسخة السريعة، وحجم أقل من النسخة الكاملة.
   // الملفات في public/tessdata ومصدرها حزم @tesseract.js-data الرسمية.
   const langPath = new URL("/tessdata/", window.location.origin).toString();
+  // نستضيف سكربت العامل ونواة WASM على نطاقنا (public/tesseract) بدل CDN،
+  // حتى لا يتوقف الفحص على شبكة العرض أو حجب طرف ثالث.
+  const coreBase = new URL("/tesseract/", window.location.origin).toString();
 
   const worker = await tesseract.createWorker("ara+eng", tesseract.OEM.LSTM_ONLY, {
     langPath,
+    workerPath: `${coreBase}worker.min.js`,
+    corePath: coreBase,
     logger: (message) => {
       if (!progressListener) return;
       const stage = message.status === "recognizing text" ? "reading" : "loading";

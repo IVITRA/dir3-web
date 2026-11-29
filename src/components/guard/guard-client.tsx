@@ -416,6 +416,34 @@ export function GuardClient() {
     }
   }, []);
 
+  // نبدأ تنزيل محرك القراءة فور الموافقة (قبل اختيار الشاشة) حتى تبدأ
+  // القراءة مباشرة عند الضغط على «مشاركة»، بدل انتظار التحميل بعدها.
+  useEffect(() => {
+    if (!consent) return;
+
+    let active = true;
+
+    setOcrProgressListener(({ stage, progress }) => {
+      if (!active) return;
+      setOcrStage(stage === "ready" ? "ready" : stage === "reading" ? "reading" : "loading");
+      setOcrProgress(progress);
+    });
+
+    void warmupOcr()
+      .then(() => {
+        if (!active) return;
+        setOcrStage("ready");
+        setOcrProgress(1);
+      })
+      .catch(() => {
+        if (active) setOcrStage("error");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [consent]);
+
   const startGuard = async () => {
     if (!consent) {
       setError(
