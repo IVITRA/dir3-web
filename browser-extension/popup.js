@@ -4,6 +4,7 @@ import {
   confidenceLabel,
   hostOf,
   isHttpUrl,
+  normalizeDomain,
 } from "./rules.js";
 
 const I18N = {
@@ -17,11 +18,14 @@ const I18N = {
     currentSite: "الموقع الحالي",
     tabHint: "افتح موقعًا لترى حالته.",
     notHttp: "هذه الصفحة ليست موقعًا على الويب.",
+    gatePage: "جارٍ فحص هذا الرابط الآن.",
     notScanned: "لم يُفحص هذا الموقع بعد.",
     allowlisted: "هذا النطاق في قائمة الاستثناءات.",
     protectionOffHint: "الحماية متوقفة. يمكنك الفحص يدويًا.",
     scanCurrent: "افحص الصفحة الحالية",
     recheck: "إعادة الفحص",
+    allowDomain: "السماح لهذا الموقع",
+    unallowDomain: "إزالة من الاستثناءات",
     scanning: "جارٍ الفحص…",
     scanFailed: "تعذّر إكمال الفحص. تحقق من اتصالك وحاول مرة أخرى.",
     scanTitle: "افحص رابطًا",
@@ -29,6 +33,8 @@ const I18N = {
     urlPlaceholder: "https://example.com",
     scan: "افحص",
     openLink: "فتح الرابط",
+    openAnyway: "فتح على مسؤوليتي",
+    trustDomain: "السماح دائمًا",
     score: (value) => `النتيجة ${value}/100`,
     lastChecked: (time) => `آخر فحص ${time}`,
     sensitiveNote: "فحصنا النطاق فقط حتى لا نستهلك رابطًا لاستخدام لمرة واحدة.",
@@ -50,12 +56,15 @@ const I18N = {
     currentSite: "Site actuel",
     tabHint: "Ouvrez un site pour voir son état.",
     notHttp: "Cette page n'est pas un site web.",
+    gatePage: "Vérification en cours sur cette page.",
     notScanned: "Ce site n'a pas encore été vérifié.",
     allowlisted: "Ce domaine figure dans vos exceptions.",
     protectionOffHint:
       "La protection est désactivée. Vous pouvez vérifier manuellement.",
     scanCurrent: "Vérifier la page actuelle",
     recheck: "Revérifier",
+    allowDomain: "Autoriser ce site",
+    unallowDomain: "Retirer des exceptions",
     scanning: "Vérification…",
     scanFailed:
       "La vérification n'a pas abouti. Vérifiez votre connexion et réessayez.",
@@ -64,6 +73,8 @@ const I18N = {
     urlPlaceholder: "https://example.com",
     scan: "Vérifier",
     openLink: "Ouvrir le lien",
+    openAnyway: "Ouvrir quand même",
+    trustDomain: "Toujours autoriser",
     score: (value) => `Score ${value}/100`,
     lastChecked: (time) => `Dernière vérification ${time}`,
     sensitiveNote:
@@ -90,6 +101,7 @@ const els = {
   tabHint: document.getElementById("tabHint"),
   scanTabBtn: document.getElementById("scanTabBtn"),
   recheckBtn: document.getElementById("recheckBtn"),
+  allowToggleBtn: document.getElementById("allowToggleBtn"),
   scanForm: document.getElementById("scanForm"),
   urlInput: document.getElementById("urlInput"),
   scanBtn: document.getElementById("scanBtn"),
@@ -117,7 +129,8 @@ const state = {
   lastScanUrl: "",
   lastResult: null,
   lastCached: false,
-  busy: false,
+  tabBusy: false,
+  formBusy: false,
 };
 
 function t(key, ...args) {
@@ -161,6 +174,13 @@ function renderProtection() {
   els.protectionLabel.classList.toggle("off", !on);
 }
 
+const gateUrl = chrome.runtime.getURL("gate.html");
+
+function isTabInUserAllowlist(host) {
+  const domain = normalizeDomain(host);
+  return Boolean(domain && state.allowlist.includes(domain));
+}
+
 function renderTabStatus() {
   const tab = state.tab;
   if (!tab) {
@@ -169,6 +189,17 @@ function renderTabStatus() {
     els.tabHint.textContent = t("errorNoTab");
     show(els.scanTabBtn, false);
     show(els.recheckBtn, false);
+    show(els.allowToggleBtn, false);
+    return;
+  }
+
+  if (typeof tab.url === "string" && tab.url.startsWith(gateUrl)) {
+    els.tabHost.textContent = "Bouclier";
+    show(els.tabVerdict, false);
+    els.tabHint.textContent = t("gatePage");
+    show(els.scanTabBtn, false);
+    show(els.recheckBtn, false);
+    show(els.allowToggleBtn, false);
     return;
   }
 
@@ -178,13 +209,34 @@ function renderTabStatus() {
     els.tabHint.textContent = t("notHttp");
     show(els.scanTabBtn, false);
     show(els.recheckBtn, false);
+    show(els.allowToggleBtn, false);
     return;
   }
 
   const status = state.tabStatus;
   const result = status?.result ?? null;
   const host = status?.host || hostOf(tab.url) || "—";
+  const domain = normalizeDomain(host);
+  const inUserAllowlist = isTabInUserAllowlist(host);
+  const fixedAllow = Boolean(status?.allowlisted && !inUserAllowlist);
   els.tabHost.textContent = host;
+
+  if (domain && !fixedAllow) {
+    els.allowToggleBtn.textContent = inUserAllowlist
+      ? t("unallowDomain")
+      : t("allowDomain");
+    show(els.allowToggleBtn, true);
+  } else {
+    show(els.allowToggleBtn, false);
+  }
+
+  if (status?.allowlisted) {
+    show(els.tabVerdict, false);
+    els.tabHint.textContent = t("allowlisted");
+    show(els.scanTabBtn, true);
+    show(els.recheckBtn, false);
+    return;
+  }
 
   if (result) {
     setChip(els.tabChip, result.verdict);
@@ -201,11 +253,9 @@ function renderTabStatus() {
   }
 
   show(els.tabVerdict, false);
-  els.tabHint.textContent = status?.allowlisted
-    ? t("allowlisted")
-    : !state.settings.protectionEnabled
-      ? t("protectionOffHint")
-      : t("notScanned");
+  els.tabHint.textContent = !state.settings.protectionEnabled
+    ? t("protectionOffHint")
+    : t("notScanned");
   show(els.scanTabBtn, true);
   show(els.recheckBtn, false);
 }
@@ -259,6 +309,66 @@ function renderResult(result, url, cached) {
         });
     });
     els.resultActions.append(open);
+    return;
+  }
+
+  const openAnyway = document.createElement("button");
+  openAnyway.type = "button";
+  openAnyway.className = "btn btn-danger-ghost btn-sm";
+  openAnyway.textContent = t("openAnyway");
+  openAnyway.addEventListener("click", async () => {
+    openAnyway.disabled = true;
+    try {
+      const response = await send(
+        { type: "open_url_allowed", url, result },
+        10000,
+      );
+      if (response?.ok) {
+        window.close();
+        return;
+      }
+      els.resultNote.textContent = t("errorGeneric");
+      show(els.resultNote, true);
+    } catch {
+      els.resultNote.textContent = t("errorGeneric");
+      show(els.resultNote, true);
+    } finally {
+      openAnyway.disabled = false;
+    }
+  });
+  els.resultActions.append(openAnyway);
+
+  const domain = normalizeDomain(hostOf(url));
+  if (domain && !state.allowlist.includes(domain)) {
+    const trustBtn = document.createElement("button");
+    trustBtn.type = "button";
+    trustBtn.className = "btn btn-secondary btn-sm";
+    trustBtn.textContent = t("trustDomain");
+    trustBtn.addEventListener("click", async () => {
+      trustBtn.disabled = true;
+      try {
+        const allowRes = await send({ type: "allow_domain", domain }, 8000);
+        if (allowRes?.ok && Array.isArray(allowRes.allowlist)) {
+          state.allowlist = allowRes.allowlist;
+        }
+        const openRes = await send(
+          { type: "open_url_allowed", url, result },
+          10000,
+        );
+        if (openRes?.ok) {
+          window.close();
+          return;
+        }
+        els.resultNote.textContent = t("errorGeneric");
+        show(els.resultNote, true);
+      } catch {
+        els.resultNote.textContent = t("errorGeneric");
+        show(els.resultNote, true);
+      } finally {
+        trustBtn.disabled = false;
+      }
+    });
+    els.resultActions.append(trustBtn);
   }
 }
 
@@ -312,36 +422,57 @@ function normalizeInputUrl(value) {
   try {
     const url = new URL(candidate);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    if (!url.hostname) return null;
+    const host = url.hostname.toLowerCase();
+    if (!host) return null;
+    if (
+      host !== "localhost" &&
+      !(host.startsWith("[") && host.endsWith("]")) &&
+      !host.includes(".")
+    ) {
+      return null;
+    }
     return url.toString();
   } catch {
     return null;
   }
 }
 
-async function runScan(url, target) {
-  if (state.busy) return;
-  state.busy = true;
+async function runScan(url, target, force = false) {
+  const isTab = target === "tab";
+  if (isTab ? state.tabBusy : state.formBusy) return;
+  if (isTab) state.tabBusy = true;
+  else state.formBusy = true;
 
-  const button = target === "tab" ? els.scanTabBtn : els.scanBtn;
+  const button = isTab ? els.scanTabBtn : els.scanBtn;
   const originalText = button.textContent;
   button.disabled = true;
   button.textContent = t("scanning");
-  if (target === "form") show(els.result, false);
+  if (isTab) els.tabHint.textContent = t("scanning");
+  if (!isTab) show(els.result, false);
 
   let response;
   try {
-    response = await send({ type: "scan_url", url, lang: state.lang }, 31000);
+    response = await send(
+      {
+        type: "scan_url",
+        url,
+        lang: state.lang,
+        force: Boolean(force),
+        tabId: isTab && Number.isInteger(state.tab?.id) ? state.tab.id : undefined,
+      },
+      31000,
+    );
   } catch {
     response = null;
   }
 
-  state.busy = false;
+  if (isTab) state.tabBusy = false;
+  else state.formBusy = false;
   button.disabled = false;
   button.textContent = originalText;
 
   if (!response?.ok) {
-    if (target === "tab") {
+    if (isTab) {
       els.tabHint.textContent = response?.message || t("scanFailed");
     } else {
       showFormError(response?.message || t("scanFailed"));
@@ -349,12 +480,15 @@ async function runScan(url, target) {
     return;
   }
 
-  if (target === "tab") {
+  if (isTab) {
+    const allowlisted = Boolean(
+      response.result?.allowlisted || response.result?.skipped === "allowlisted",
+    );
     state.tabStatus = {
       host: hostOf(url),
-      result: response.result,
+      result: allowlisted ? null : response.result,
       protectionEnabled: state.settings.protectionEnabled,
-      allowlisted: false,
+      allowlisted,
     };
     renderTabStatus();
     return;
@@ -415,7 +549,29 @@ async function loadTab() {
     return;
   }
 
+  try {
+    const response = await send(
+      { type: "tab_status", tabId: state.tab.id },
+      8000,
+    );
+    if (response?.ok) {
+      state.tabStatus = response;
+      if (typeof response.protectionEnabled === "boolean") {
+        state.settings.protectionEnabled = response.protectionEnabled;
+      }
+      renderProtection();
+      renderTabStatus();
+      if (!response.result && !response.allowlisted && !response.gate) {
+        void runScan(state.tab.url, "tab");
+      }
+      return;
+    }
+  } catch {
+    state.tabStatus = null;
+  }
+
   renderProtection();
+  renderTabStatus();
   void runScan(state.tab.url, "tab");
 }
 
@@ -474,10 +630,14 @@ async function recheckTab() {
   try {
     const response = await send(
       { type: "recheck_tab", tabId: state.tab.id },
-      8000,
+      31000,
     );
     if (response?.ok) {
-      window.close();
+      if (response.reloaded) {
+        window.close();
+        return;
+      }
+      await loadTab();
       return;
     }
     els.tabHint.textContent = t("scanFailed");
@@ -485,6 +645,34 @@ async function recheckTab() {
     els.tabHint.textContent = t("scanFailed");
   } finally {
     els.recheckBtn.disabled = false;
+  }
+}
+
+async function toggleAllowDomain() {
+  if (!state.tab || !isHttpUrl(state.tab.url)) return;
+  const host = state.tabStatus?.host || hostOf(state.tab.url);
+  const domain = normalizeDomain(host);
+  if (!domain) return;
+
+  const removing = state.allowlist.includes(domain);
+  els.allowToggleBtn.disabled = true;
+  try {
+    const response = await send(
+      { type: removing ? "remove_allow_domain" : "allow_domain", domain },
+      8000,
+    );
+    if (response?.ok) {
+      if (Array.isArray(response.allowlist)) {
+        state.allowlist = response.allowlist;
+      }
+      await loadTab();
+      return;
+    }
+    els.tabHint.textContent = t("errorGeneric");
+  } catch {
+    els.tabHint.textContent = t("errorGeneric");
+  } finally {
+    els.allowToggleBtn.disabled = false;
   }
 }
 
@@ -512,11 +700,15 @@ function bind() {
 
   els.scanTabBtn.addEventListener("click", () => {
     if (!state.tab || !isHttpUrl(state.tab.url)) return;
-    void runScan(state.tab.url, "tab");
+    void runScan(state.tab.url, "tab", true);
   });
 
   els.recheckBtn.addEventListener("click", () => {
     void recheckTab();
+  });
+
+  els.allowToggleBtn.addEventListener("click", () => {
+    void toggleAllowDomain();
   });
 
   els.optionsBtn.addEventListener("click", () => {

@@ -19,19 +19,19 @@
     <section class="card status-card">
       <div class="status-head">
         <div>
-          <p class="label" data-i18n="protection">الحماية</p>
-          <p class="status-value" id="protectionLabel" data-i18n="protectionOn">مفعّلة</p>
+          <p class="label" data-i18n="protection">Protection</p>
+          <p class="status-value" id="protectionLabel" data-i18n="protectionOn">Activée</p>
         </div>
         <label class="switch">
           <input type="checkbox" id="protectionToggle" checked>
           <span class="slider" aria-hidden="true"></span>
-          <span class="sr-only" data-i18n="toggleProtection">تفعيل الحماية</span>
+          <span class="sr-only" data-i18n="toggleProtection">Activer la protection</span>
         </label>
       </div>
 
       <div class="divider"></div>
 
-      <p class="label" data-i18n="currentSite">الموقع الحالي</p>
+      <p class="label" data-i18n="currentSite">Site actuel</p>
       <p class="host" id="tabHost" dir="ltr">—</p>
 
       <div class="status-row" id="tabVerdict" hidden>
@@ -39,17 +39,18 @@
         <span class="meta" id="tabScore"></span>
       </div>
 
-      <p class="muted" id="tabHint" data-i18n="tabHint">افتح موقعًا لترى حالته.</p>
+      <p class="muted" id="tabHint" data-i18n="tabHint">Ouvrez un site pour voir son état.</p>
 
       <div class="inline-actions">
-        <button class="btn btn-secondary btn-sm" type="button" id="scanTabBtn" data-i18n="scanCurrent">افحص الصفحة الحالية</button>
-        <button class="btn btn-secondary btn-sm" type="button" id="recheckBtn" data-i18n="recheck" hidden>إعادة الفحص</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="scanTabBtn" data-i18n="scanCurrent">Vérifier la page actuelle</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="recheckBtn" data-i18n="recheck" hidden>Revérifier</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="allowToggleBtn" hidden>Autoriser ce site</button>
       </div>
     </section>
 
     <section class="card">
-      <h2 data-i18n="scanTitle">افحص رابطًا</h2>
-      <p class="muted" data-i18n="scanHint">ألصق رابطًا لفحصه قبل فتحه.</p>
+      <h2 data-i18n="scanTitle">Vérifier un lien</h2>
+      <p class="muted" data-i18n="scanHint">Collez un lien pour le vérifier avant de l'ouvrir.</p>
 
       <form id="scanForm" novalidate>
         <input
@@ -62,7 +63,7 @@
           placeholder="https://example.com"
           data-i18n-placeholder="urlPlaceholder"
         >
-        <button class="btn btn-primary" type="submit" id="scanBtn" data-i18n="scan">افحص</button>
+        <button class="btn btn-primary" type="submit" id="scanBtn" data-i18n="scan">Vérifier</button>
       </form>
 
       <div class="result" id="result" hidden>
@@ -79,8 +80,8 @@
     </section>
 
     <footer class="popup-footer">
-      <button class="link-btn" type="button" id="optionsBtn" data-i18n="settings">الإعدادات</button>
-      <a href="https://dir3-web.vercel.app/" target="_blank" rel="noopener" data-i18n="website">الموقع الكامل</a>
+      <button class="link-btn" type="button" id="optionsBtn" data-i18n="settings">Options</button>
+      <a href="https://dir3-web.vercel.app/" target="_blank" rel="noopener" data-i18n="website">Site complet</a>
     </footer>
   </main>
 

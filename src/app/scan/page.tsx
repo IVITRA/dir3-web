@@ -30,6 +30,7 @@ export default async function ScanPage({
     url?: string | string[];
     text?: string | string[];
     title?: string | string[];
+    qr?: string | string[];
   }>;
 }) {
   const lang = await getServerLang();
@@ -38,6 +39,7 @@ export default async function ScanPage({
   const sharedUrl = firstParam(params.url);
   const sharedText = firstParam(params.text);
   const sharedTitle = firstParam(params.title);
+  const openQr = firstParam(params.qr) === "1";
   const initialUrl =
     extractSharedUrl({
       url: sharedUrl,
@@ -74,7 +76,11 @@ export default async function ScanPage({
       </PageHeader>
 
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
-        <ScanClient initialUrl={initialUrl} shareMissed={shareMissed} />
+        <ScanClient
+          initialUrl={initialUrl}
+          shareMissed={shareMissed}
+          initialOpenQr={openQr}
+        />
       </div>
     </>
   );

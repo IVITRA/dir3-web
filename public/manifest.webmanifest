@@ -1,6 +1,6 @@
 {
-  "name": "BOUCLIER",
-  "short_name": "BOUCLIER",
+  "name": "Bouclier — Analyser, comprendre, protéger",
+  "short_name": "Bouclier",
   "description": "Analysez les liens suspects, comprenez les risques et protégez vos comptes.",
   "lang": "fr",
   "dir": "ltr",
@@ -24,20 +24,26 @@
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512-maskable.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
   ],
   "share_target": {
-    "action": "/scan",
-    "method": "GET",
-    "enctype": "application/x-www-form-urlencoded",
+    "action": "/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
     "params": {
       "title": "title",
       "text": "text",
-      "url": "url"
+      "url": "url",
+      "files": [
+        {
+          "name": "media",
+          "accept": ["image/*"]
+        }
+      ]
     }
   },
   "shortcuts": [
@@ -48,19 +54,20 @@
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Apprendre",
-      "short_name": "Apprendre",
-      "url": "/learn"
+      "name": "Scanner QR",
+      "short_name": "QR",
+      "url": "/scan?qr=1",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Capture / Écran",
+      "short_name": "Capture",
+      "url": "/guard"
     },
     {
       "name": "Secours",
       "short_name": "Secours",
       "url": "/rescue"
-    },
-    {
-      "name": "Protection écran",
-      "short_name": "Écran",
-      "url": "/guard"
     }
   ]
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   CheckCircle2,
@@ -8,7 +10,10 @@ import {
   Cpu,
   Eye,
   Image as ImageIcon,
+  ImageUp,
   Info,
+  Link2,
+  Loader2,
   Lock,
   Monitor,
   MonitorOff,
@@ -23,7 +28,11 @@ import {
   X,
 } from "lucide-react";
 import { AlertOverlay } from "./alert-overlay";
-import { captureVideoFrame, signatureDistance } from "@/lib/guard/frame";
+import {
+  captureImageFile,
+  captureVideoFrame,
+  signatureDistance,
+} from "@/lib/guard/frame";
 import { analyzeLocally } from "@/lib/guard/heuristics";
 import {
   recognizeFrame,
@@ -33,8 +42,22 @@ import {
 } from "@/lib/guard/ocr";
 import { detectOwnSite } from "@/lib/guard/self-site";
 import type { GuardAlert, GuardApiResponse } from "@/lib/guard/types";
+import { extractSharedUrl } from "@/lib/scan/share";
+import { triggerHaptic } from "@/lib/haptics";
 import { useLanguage } from "@/components/language-provider";
 import { pick, type Lang } from "@/lib/i18n";
+
+type GuardMode = "live" | "screenshot";
+
+interface ScreenshotResult {
+  image: string;
+  safe: boolean;
+  summary: string;
+  sentence: string;
+  extractedUrl: string | null;
+  source: "gemini" | "local";
+  confidence: number;
+}
 
 type GuardStatus = "idle" | "starting" | "watching" | "paused" | "stopped";
 
@@ -91,8 +114,11 @@ function formatInterval(seconds: number, lang: Lang): string {
   return `${seconds} ثوانٍ`;
 }
 
-export function GuardClient() {
+export function GuardClient({ initialShared = "" }: { initialShared?: string }) {
   const { lang } = useLanguage();
+  const router = useRouter();
+  const [mode, setMode] = useState<GuardMode>(initialShared ? "screenshot" : "live");
+  const [canShareScreen, setCanShareScreen] = useState(true);
   const [status, setStatus] = useState<GuardStatus>("idle");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +139,14 @@ export function GuardClient() {
     geminiCalls: 0,
     alerts: 0,
   });
+  const [screenshotBusy, setScreenshotBusy] = useState(false);
+  const [screenshotStage, setScreenshotStage] = useState<string | null>(null);
+  const [screenshotError, setScreenshotError] = useState<string | null>(null);
+  const [screenshotResult, setScreenshotResult] = useState<ScreenshotResult | null>(
+    null,
+  );
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const sharedHandledRef = useRef(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -391,6 +425,313 @@ export function GuardClient() {
       void terminateOcr();
     };
   }, []);
+
+  const analyzeScreenshotBlob = useCallback(
+    async (blob: Blob) => {
+      setScreenshotBusy(true);
+      setScreenshotError(null);
+      setScreenshotResult(null);
+      setScreenshotStage(
+        pick(lang, "Préparation de la capture...", "تجهيز اللقطة..."),
+      );
+
+      const frame = await captureImageFile(blob);
+      if (!frame) {
+        setScreenshotBusy(false);
+        setScreenshotStage(null);
+        setScreenshotError(
+          pick(
+            lang,
+            "Impossible de lire cette image. Essayez une capture PNG ou JPG.",
+            "تعذّرت قراءة هذه الصورة. جرّب لقطة PNG أو JPG.",
+          ),
+        );
+        return;
+      }
+
+      setStats((previous) => ({ ...previous, frames: previous.frames + 1 }));
+      setScreenshotStage(
+        pick(lang, "Lecture OCR locale du texte...", "قراءة النص محليًا..."),
+      );
+
+      let text = "";
+      let confidence = 0;
+      try {
+        setOcrStage("reading");
+        setOcrProgressListener(({ progress }) => {
+          setOcrProgress(progress);
+        });
+        const ocr = await recognizeFrame(frame.ocrCanvas);
+        text = ocr.text;
+        confidence = ocr.confidence;
+        setOcrStage("ready");
+        setOcrProgress(1);
+        setOcrConfidence(Math.round(confidence));
+      } catch {
+        setOcrStage("error");
+        setScreenshotBusy(false);
+        setScreenshotStage(null);
+        setScreenshotError(
+          pick(
+            lang,
+            "Échec de lecture locale OCR. Réessayez avec une capture plus nette.",
+            "تعذّر تشغيل القراءة المحلية. جرّب لقطة أوضح.",
+          ),
+        );
+        return;
+      } finally {
+        setOcrProgressListener(null);
+      }
+
+      const local = analyzeLocally(text, confidence);
+      const extractedUrl = extractSharedUrl({ text });
+      const signalLabels = local.signals.map((signal) => signal.phrase);
+
+      setStats((previous) => ({
+        ...previous,
+        localChecks: previous.localChecks + 1,
+      }));
+
+      setScreenshotStage(
+        pick(lang, "Vérification contextuelle Gemini...", "التحقق من السياق عبر Gemini..."),
+      );
+
+      const activityId = addActivity({
+        score: local.score,
+        signals: signalLabels,
+        status: "checking",
+        note:
+          local.sentence ||
+          pick(lang, "Analyse d'une capture importée.", "تحليل لقطة مرفوعة."),
+      });
+
+      setStats((previous) => ({
+        ...previous,
+        geminiCalls: previous.geminiCalls + 1,
+      }));
+
+      try {
+        const response = await fetch("/api/guard/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image: frame.dataUrl,
+            text: text.slice(0, 4_500),
+            localSignals: signalLabels.slice(0, 12),
+            localScore: local.score,
+            lang,
+          }),
+          signal: AbortSignal.timeout(30_000),
+        });
+
+        let payload: GuardApiResponse = {};
+        try {
+          payload = (await response.json()) as GuardApiResponse;
+        } catch {
+          payload = {};
+        }
+
+        if (response.ok && payload.analysis) {
+          const analysis = payload.analysis;
+          const isThreat =
+            analysis.scam &&
+            (analysis.risk === "high" || analysis.risk === "medium");
+
+          if (isThreat) {
+            updateActivity(activityId, {
+              status: "risk",
+              note: analysis.reason || analysis.sentence,
+            });
+            triggerHaptic([160, 70, 160]);
+            triggerAlert({
+              image: frame.dataUrl,
+              sentence: analysis.sentence || local.sentence,
+              reason: analysis.reason,
+              action: analysis.action,
+              risk: analysis.risk,
+              confidence: analysis.confidence,
+              source: "gemini",
+              scam: true,
+            });
+            setScreenshotResult({
+              image: frame.dataUrl,
+              safe: false,
+              summary:
+                analysis.reason ||
+                pick(lang, "Risque d'arnaque détecté.", "تم رصد مؤشرات احتيال."),
+              sentence: analysis.sentence || local.sentence,
+              extractedUrl,
+              source: "gemini",
+              confidence: analysis.confidence,
+            });
+          } else {
+            updateActivity(activityId, {
+              status: "checked",
+              note:
+                analysis.reason ||
+                pick(
+                  lang,
+                  "Aucun contexte d'arnaque confirmé.",
+                  "لم يظهر سياق احتيال واضح.",
+                ),
+            });
+            triggerHaptic(30);
+            setScreenshotResult({
+              image: frame.dataUrl,
+              safe: true,
+              summary:
+                analysis.reason ||
+                pick(
+                  lang,
+                  "Aucun indice clair d'arnaque détecté sur cette capture.",
+                  "لم نجد مؤشرات احتيال واضحة في هذه اللقطة.",
+                ),
+              sentence: analysis.sentence || local.sentence,
+              extractedUrl,
+              source: "gemini",
+              confidence: analysis.confidence,
+            });
+          }
+          return;
+        }
+      } catch {
+        // fallback below
+      } finally {
+        setScreenshotBusy(false);
+        setScreenshotStage(null);
+      }
+
+      if (local.score >= 55) {
+        updateActivity(activityId, {
+          status: "risk",
+          note:
+            local.sentence ||
+            pick(lang, "Signaux locaux forts.", "إشارات محلية قوية."),
+        });
+        triggerHaptic([140, 70, 140]);
+        const reason = pick(
+          lang,
+          "Signaux locaux forts détectés alors que Gemini est indisponible.",
+          "إشارات محلية قوية وتعذّر التحقق السحابي الآن.",
+        );
+        triggerAlert({
+          image: frame.dataUrl,
+          sentence: local.sentence,
+          reason,
+          action: pick(
+            lang,
+            "Ne saisissez aucune donnée. Vérifiez via le site officiel.",
+            "لا تدخل بياناتك، وتحقق عبر الموقع الرسمي بنفسك.",
+          ),
+          risk: "medium",
+          confidence: Math.min(90, local.score),
+          source: "local",
+          scam: true,
+        });
+        setScreenshotResult({
+          image: frame.dataUrl,
+          safe: false,
+          summary: reason,
+          sentence: local.sentence,
+          extractedUrl,
+          source: "local",
+          confidence: Math.min(90, local.score),
+        });
+      } else {
+        updateActivity(activityId, {
+          status: "error",
+          note: pick(
+            lang,
+            "Gemini indisponible ; aucun signal local fort.",
+            "تعذّر التحقق السحابي؛ لا إشارات محلية قوية.",
+          ),
+        });
+        setScreenshotResult({
+          image: frame.dataUrl,
+          safe: true,
+          summary: pick(
+            lang,
+            "Vérification cloud indisponible ; aucun signal local fort relevé. Restez vigilant.",
+            "تعذّر التحقق السحابي، ولم نجد إشارات محلية قوية. ابقَ حذرًا.",
+          ),
+          sentence: local.sentence,
+          extractedUrl,
+          source: "local",
+          confidence: local.score,
+        });
+      }
+    },
+    [addActivity, lang, triggerAlert, updateActivity],
+  );
+
+  useEffect(() => {
+    const hasDisplayMedia =
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getDisplayMedia);
+    const isMobileUa =
+      typeof navigator !== "undefined" &&
+      /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCanShareScreen(hasDisplayMedia && !isMobileUa);
+    if (!hasDisplayMedia || isMobileUa || initialShared) {
+      setMode("screenshot");
+    }
+  }, [initialShared]);
+
+  useEffect(() => {
+    if (!initialShared || sharedHandledRef.current) return;
+    sharedHandledRef.current = true;
+
+    const current = new URL(window.location.href);
+    if (current.search) {
+      router.replace(`${current.pathname}${current.hash}`, { scroll: false });
+    }
+
+    if (initialShared === "retry") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setScreenshotError(
+        pick(
+          lang,
+          "Sélectionnez directement votre capture ci-dessous pour l'analyser.",
+          "اختر اللقطة مباشرة أدناه لفحصها.",
+        ),
+      );
+      return;
+    }
+
+    if (initialShared !== "image" || typeof caches === "undefined") return;
+
+    void (async () => {
+      try {
+        const shareCache = await caches.open("bouclier-share-tmp");
+        const cached = await shareCache.match("/_shared-image");
+        if (!cached) {
+          setScreenshotError(
+            pick(
+              lang,
+              "Capture partagée introuvable. Importez-la manuellement ci-dessous.",
+              "لم نعثر على اللقطة المشاركة. ارفعها يدويًا أدناه.",
+            ),
+          );
+          return;
+        }
+        const blob = await cached.blob();
+        await shareCache.delete("/_shared-image");
+        if (blob.size > 0) {
+          await analyzeScreenshotBlob(blob);
+        }
+      } catch {
+        setScreenshotError(
+          pick(
+            lang,
+            "Impossible de récupérer la capture partagée. Importez-la ci-dessous.",
+            "تعذّر استلام اللقطة المشاركة. ارفعها يدويًا أدناه.",
+          ),
+        );
+      }
+    })();
+  }, [analyzeScreenshotBlob, initialShared, lang, router]);
 
   const requestNotifications = useCallback(async () => {
     if (!("Notification" in window)) {
@@ -1067,31 +1408,220 @@ export function GuardClient() {
 
         <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
           <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-700">
-                  {pick(lang, "Surveillance en direct", "المراقبة المباشرة")}
-                </p>
-                <h2 className="mt-1 text-xl font-bold text-ink sm:text-2xl">
-                  {pick(
-                    lang,
-                    "Partagez votre écran, Bouclier veille",
-                    "شارك شاشتك، ودِرع يراقب",
-                  )}
-                </h2>
-              </div>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${statusInfo.className}`}
+            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setMode("screenshot")}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  mode === "screenshot"
+                    ? "bg-white text-brand-700 shadow-sm"
+                    : "text-slate-600 hover:text-ink"
+                }`}
               >
-                <span className="relative flex h-2 w-2">
-                  {status === "watching" && (
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  )}
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-current" />
-                </span>
-                {statusInfo.label}
-              </span>
+                <ImageUp className="h-4 w-4" />
+                {pick(lang, "Capture d'écran (Mobile)", "فحص لقطة شاشة (جوال)")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("live")}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  mode === "live"
+                    ? "bg-white text-brand-700 shadow-sm"
+                    : "text-slate-600 hover:text-ink"
+                }`}
+              >
+                <Monitor className="h-4 w-4" />
+                {pick(lang, "Partage d'écran (PC)", "مشاركة الشاشة (حاسوب)")}
+              </button>
             </div>
+
+            {mode === "screenshot" ? (
+              <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-700">
+                      {pick(lang, "Analyse de capture", "فحص لقطة شاشة")}
+                    </p>
+                    <h2 className="mt-1 text-xl font-bold text-ink sm:text-2xl">
+                      {pick(
+                        lang,
+                        "Importez ou partagez une capture suspecte",
+                        "ارفع أو شارك لقطة محادثة مشبوهة",
+                      )}
+                    </h2>
+                  </div>
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void analyzeScreenshotBlob(file);
+                    if (event.target) event.target.value = "";
+                  }}
+                />
+
+                <button
+                  type="button"
+                  disabled={screenshotBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="mt-4 flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 px-5 py-8 text-center transition hover:border-brand-400 hover:bg-brand-50/40 disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-brand-600 shadow-sm ring-1 ring-inset ring-slate-200">
+                    {screenshotBusy ? (
+                      <Loader2 className="h-7 w-7 animate-spin" />
+                    ) : (
+                      <ImageUp className="h-7 w-7" />
+                    )}
+                  </span>
+                  {screenshotBusy ? (
+                    <div>
+                      <p className="text-sm font-bold text-ink">
+                        {screenshotStage ||
+                          pick(lang, "Analyse en cours...", "جاري الفحص...")}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {pick(
+                          lang,
+                          "Lecture OCR locale puis vérification contextuelle.",
+                          "قراءة محلية للنص ثم تحقق من السياق.",
+                        )}
+                      </p>
+                    </div>
+                  ) : (
+                    <div>
+                      <p className="text-sm font-bold text-ink">
+                        {pick(
+                          lang,
+                          "Choisir une capture depuis la galerie",
+                          "اختر لقطة شاشة من المعرض",
+                        )}
+                      </p>
+                      <p className="mt-1 text-xs leading-6 text-slate-500">
+                        {pick(
+                          lang,
+                          "SMS, WhatsApp, Instagram, faux colis… Vous pouvez aussi partager une image directement vers Bouclier depuis Android.",
+                          "رسائل SMS أو واتساب أو شحنات… ويمكنك مشاركة الصورة مباشرة إلى دِرع من قائمة المشاركة في أندرويد.",
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </button>
+
+                {screenshotError && (
+                  <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs leading-6 text-red-700">
+                    {screenshotError}
+                  </p>
+                )}
+
+                {screenshotResult && (
+                  <div
+                    className={`mt-4 rounded-2xl border p-4 ${
+                      screenshotResult.safe
+                        ? "border-emerald-200 bg-emerald-50/70"
+                        : "border-red-200 bg-red-50/70"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+                          screenshotResult.safe
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {screenshotResult.safe ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        ) : (
+                          <TriangleAlert className="h-3.5 w-3.5" />
+                        )}
+                        {screenshotResult.safe
+                          ? pick(lang, "Aucun piège confirmé", "لم يُرصد احتيال مؤكد")
+                          : pick(lang, "Risque d'arnaque", "احتمال احتيال")}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {screenshotResult.source === "gemini"
+                          ? `Gemini · ${screenshotResult.confidence}%`
+                          : pick(lang, "Analyse locale", "فحص محلي")}
+                      </span>
+                    </div>
+
+                    <p className="mt-2.5 text-sm font-semibold leading-6 text-ink">
+                      {screenshotResult.summary}
+                    </p>
+
+                    {screenshotResult.sentence && (
+                      <p dir="auto" className="mt-2 rounded-xl bg-white/80 px-3 py-2 text-xs text-slate-700 ring-1 ring-inset ring-slate-200/70">
+                        « {screenshotResult.sentence} »
+                      </p>
+                    )}
+
+                    {screenshotResult.extractedUrl && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-white p-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-bold text-brand-700">
+                            {pick(
+                              lang,
+                              "Lien repéré dans la capture",
+                              "رابط مكتشف داخل اللقطة",
+                            )}
+                          </p>
+                          <p dir="ltr" className="truncate font-mono text-xs text-slate-700">
+                            {screenshotResult.extractedUrl}
+                          </p>
+                        </div>
+                        <Link
+                          href={`/scan?url=${encodeURIComponent(screenshotResult.extractedUrl)}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-brand-700"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          {pick(lang, "Analyser le lien", "افحص الرابط")}
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!canShareScreen && (
+                  <p className="mt-3 text-[11px] leading-5 text-slate-500">
+                    {pick(
+                      lang,
+                      "Le partage d'écran en continu n'est disponible que sur navigateur ordinateur ; utilisez l'analyse de capture sur mobile.",
+                      "مشاركة الشاشة المباشرة متاحة على متصفحات الحاسوب فقط؛ على الجوال استخدم فحص لقطة الشاشة.",
+                    )}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-700">
+                      {pick(lang, "Surveillance en direct", "المراقبة المباشرة")}
+                    </p>
+                    <h2 className="mt-1 text-xl font-bold text-ink sm:text-2xl">
+                      {pick(
+                        lang,
+                        "Partagez votre écran, Bouclier veille",
+                        "شارك شاشتك، ودِرع يراقب",
+                      )}
+                    </h2>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${statusInfo.className}`}
+                  >
+                    <span className="relative flex h-2 w-2">
+                      {status === "watching" && (
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                      )}
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-current" />
+                    </span>
+                    {statusInfo.label}
+                  </span>
+                </div>
 
             <div className="relative mt-4 aspect-video overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">
               <video
@@ -1253,6 +1783,8 @@ export function GuardClient() {
                   )}
                 </div>
               </div>
+            )}
+              </>
             )}
           </section>
 

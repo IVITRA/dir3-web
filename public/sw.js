@@ -1,4 +1,6 @@
-const CACHE = "bouclier-v7";
+const CACHE = "bouclier-v9";
+const SHARE_CACHE = "bouclier-share-tmp";
+const SHARE_IMAGE_KEY = "/_shared-image";
 const PRECACHE = [
   "/",
   "/learn",
@@ -23,21 +25,73 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE && key !== SHARE_CACHE)
+            .map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
 });
 
+async function handleShareTarget(request) {
+  try {
+    const formData = await request.formData();
+
+    let imageFile = null;
+    const direct = formData.get("media");
+    if (direct instanceof File && direct.size > 0 && direct.type.startsWith("image/")) {
+      imageFile = direct;
+    } else {
+      for (const entry of formData.values()) {
+        if (entry instanceof File && entry.size > 0 && entry.type.startsWith("image/")) {
+          imageFile = entry;
+          break;
+        }
+      }
+    }
+
+    if (imageFile) {
+      const shareCache = await caches.open(SHARE_CACHE);
+      await shareCache.put(
+        SHARE_IMAGE_KEY,
+        new Response(imageFile, {
+          headers: { "Content-Type": imageFile.type || "image/png" },
+        }),
+      );
+      return Response.redirect("/guard?shared=image", 303);
+    }
+
+    const params = new URLSearchParams();
+    for (const field of ["url", "text", "title"]) {
+      const value = formData.get(field);
+      if (typeof value === "string" && value.trim()) {
+        params.set(field, value.slice(0, 4096));
+      }
+    }
+
+    const query = params.toString();
+    return Response.redirect(query ? `/scan?${query}` : "/scan", 303);
+  } catch {
+    return Response.redirect("/scan", 303);
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
+  const url = new URL(request.url);
+
+  if (url.origin !== self.location.origin) return;
+
+  if (url.pathname === "/share-target" && request.method === "POST") {
+    event.respondWith(handleShareTarget(request));
+    return;
+  }
 
   if (request.method !== "GET") return;
-
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
-  if (url.pathname === "/sw.js") return;
+  if (url.pathname === "/sw.js" || url.pathname === SHARE_IMAGE_KEY) return;
 
   // طلبات RSC تحمل لغة الصفحة من الكوكيز. لا نخزّنها أبدًا،
   // وإلا عادت النسخة القديمة بعد تبديل اللغة أو تغيير الجلسة.

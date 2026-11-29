@@ -145,7 +145,24 @@ export function isDnrHost(host) {
   return /^[a-z0-9.-]+$/.test(value);
 }
 
-export function buildGateRule() {
+export function buildGateRule(gateUrl = "") {
+  if (typeof gateUrl === "string" && gateUrl) {
+    return {
+      id: GATE_RULE_ID,
+      priority: GATE_PRIORITY,
+      action: {
+        type: "redirect",
+        redirect: { regexSubstitution: `${gateUrl}#\\0` },
+      },
+      condition: {
+        regexFilter: "^https?://.*",
+        resourceTypes: ["main_frame"],
+        // لا نعترض طلبات POST حتى لا نفقد بيانات النماذج.
+        requestMethods: ["get"],
+      },
+    };
+  }
+
   return {
     id: GATE_RULE_ID,
     priority: GATE_PRIORITY,
@@ -181,12 +198,25 @@ export function buildFixedAllowRules() {
 }
 
 export function buildTempAllowRule(id, tabId, host) {
+  if (isDnrHost(host)) {
+    return {
+      id,
+      priority: TEMP_ALLOW_PRIORITY,
+      action: { type: "allow" },
+      condition: {
+        urlFilter: `||${host}^`,
+        resourceTypes: ["main_frame"],
+        tabIds: [tabId],
+      },
+    };
+  }
+
   return {
     id,
     priority: TEMP_ALLOW_PRIORITY,
     action: { type: "allow" },
     condition: {
-      urlFilter: `||${host}^`,
+      regexFilter: `^https?://${escapeRegex(host)}([:/?#]|$)`,
       resourceTypes: ["main_frame"],
       tabIds: [tabId],
     },
@@ -297,7 +327,8 @@ export function verdictLabel(verdict, lang = "fr") {
       unknown: "تعذّر التحقق",
     },
   };
-  return labels.fr[verdict] ?? labels.fr.unknown;
+  const table = labels[lang === "ar" ? "ar" : "fr"];
+  return table[verdict] ?? table.unknown;
 }
 
 export function confidenceLabel(confidence, lang = "fr") {
@@ -305,7 +336,8 @@ export function confidenceLabel(confidence, lang = "fr") {
     fr: { high: "Confiance élevée", medium: "Confiance moyenne", low: "Confiance faible" },
     ar: { high: "ثقة عالية", medium: "ثقة متوسطة", low: "ثقة منخفضة" },
   };
-  return labels.fr[confidence] ?? "";
+  const table = labels[lang === "ar" ? "ar" : "fr"];
+  return table[confidence] ?? "";
 }
 
 export function cacheTtl(verdict, scope = "url") {
@@ -449,10 +481,15 @@ export function syntheticResult(host, reason = "allowlisted") {
 export function hostsForResult(result, originalUrl) {
   const hosts = [];
   const add = (host) => {
-    if (isDnrHost(host) && !hosts.includes(host)) hosts.push(host);
+    const value = typeof host === "string" ? host.trim().toLowerCase() : "";
+    if (!value) return;
+    if (!isDnrHost(value) && !(value.startsWith("[") && value.endsWith("]"))) {
+      return;
+    }
+    if (!hosts.includes(value)) hosts.push(value);
   };
   add(hostOf(originalUrl));
-  add(result?.domain);
+  if (hosts.length === 0) add(result?.domain);
   add(result?.finalHost);
   for (const host of result?.redirectHosts ?? []) add(host);
   return hosts.slice(0, 8);

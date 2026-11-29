@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, Loader2, X } from "lucide-react";
+import { Camera, Flashlight, ImageUp, Loader2, X } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { pick } from "@/lib/i18n";
+import { triggerHaptic } from "@/lib/haptics";
 
 interface QrScannerProps {
   onClose: () => void;
@@ -14,13 +15,27 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
   const { lang } = useLanguage();
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(true);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [fileBusy, setFileBusy] = useState(false);
+
   const onDecodedRef = useRef(onDecoded);
   const onCloseRef = useRef(onClose);
+  const scannerRef = useRef<import("html5-qrcode").Html5Qrcode | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     onDecodedRef.current = onDecoded;
     onCloseRef.current = onClose;
   }, [onDecoded, onClose]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -32,12 +47,15 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
         if (disposed) return;
 
         scanner = new Html5Qrcode("dir3-qr-reader");
+        scannerRef.current = scanner;
+
         await scanner.start(
           { facingMode: "environment" },
           { fps: 10, qrbox: { width: 240, height: 240 } },
           (decodedText) => {
             if (disposed) return;
             disposed = true;
+            triggerHaptic(35);
             onDecodedRef.current(decodedText);
             onCloseRef.current();
           },
@@ -45,15 +63,24 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
             // ignore repeated failed decode frames
           },
         );
-        setStarting(false);
+
+        if (!disposed) {
+          setStarting(false);
+          try {
+            const capabilities = scanner.getRunningTrackCameraCapabilities();
+            setTorchSupported(capabilities.torchFeature().isSupported());
+          } catch {
+            setTorchSupported(false);
+          }
+        }
       } catch {
         if (disposed) return;
         setStarting(false);
         setError(
           pick(
             lang,
-            "Impossible de démarrer la caméra. Vérifiez les autorisations ou collez le lien manuellement.",
-            "تعذّر تشغيل الكاميرا. تأكد من السماح بالوصول للكاميرا، أو الصق الرابط يدويًا.",
+            "Impossible de démarrer la caméra. Vous pouvez choisir une image depuis la galerie ou coller le lien manuellement.",
+            "تعذّر تشغيل الكاميرا. يمكنك اختيار صورة من المعرض أو لصق الرابط يدويًا.",
           ),
         );
       }
@@ -63,6 +90,7 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
 
     return () => {
       disposed = true;
+      scannerRef.current = null;
       if (scanner) {
         scanner
           .stop()
@@ -74,6 +102,54 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
     };
   }, [lang]);
 
+  const toggleTorch = async () => {
+    const scanner = scannerRef.current;
+    if (!scanner) return;
+    try {
+      const torch = scanner.getRunningTrackCameraCapabilities().torchFeature();
+      if (!torch.isSupported()) return;
+      const next = !torchOn;
+      await torch.apply(next);
+      setTorchOn(next);
+      triggerHaptic(15);
+    } catch {
+      setTorchSupported(false);
+    }
+  };
+
+  const scanGalleryImage = async (file: File) => {
+    setFileBusy(true);
+    setError(null);
+    let fileScanner: import("html5-qrcode").Html5Qrcode | null = null;
+
+    try {
+      const { Html5Qrcode } = await import("html5-qrcode");
+      fileScanner = new Html5Qrcode("dir3-qr-file-reader", { verbose: false });
+      const decoded = await fileScanner.scanFile(file, false);
+      if (decoded) {
+        triggerHaptic(35);
+        onDecodedRef.current(decoded);
+        onCloseRef.current();
+      }
+    } catch {
+      setError(
+        pick(
+          lang,
+          "Aucun QR code lisible détecté dans cette image.",
+          "لم نعثر على رمز QR واضح في هذه الصورة.",
+        ),
+      );
+    } finally {
+      try {
+        fileScanner?.clear();
+      } catch {
+        // ignore clear error
+      }
+      setFileBusy(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
@@ -81,7 +157,7 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
       aria-modal="true"
       aria-labelledby="qr-title"
     >
-      <div className="w-full max-w-lg rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6">
+      <div className="w-full max-w-lg rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="qr-title" className="flex items-center gap-2 text-lg font-bold text-ink">
@@ -106,8 +182,51 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
           </button>
         </div>
 
-        <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">
+        <div className="relative mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">
           <div id="dir3-qr-reader" className="min-h-[260px] w-full" />
+          <div id="dir3-qr-file-reader" className="hidden" />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void scanGalleryImage(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={fileBusy}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+          >
+            {fileBusy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ImageUp className="h-4 w-4 text-brand-600" />
+            )}
+            {pick(lang, "QR depuis la galerie", "QR من المعرض")}
+          </button>
+
+          {torchSupported && (
+            <button
+              type="button"
+              onClick={() => void toggleTorch()}
+              aria-pressed={torchOn}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                torchOn
+                  ? "border-amber-300 bg-amber-50 text-amber-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <Flashlight className="h-4 w-4" />
+              {pick(lang, torchOn ? "Flash activé" : "Flash", torchOn ? "إطفاء الفلاش" : "الفلاش")}
+            </button>
+          )}
         </div>
 
         {starting && !error && (
@@ -123,11 +242,11 @@ export function QrScanner({ onClose, onDecoded }: QrScannerProps) {
           </p>
         )}
 
-        <p className="mt-4 text-xs leading-6 text-slate-500">
+        <p className="mt-3 text-xs leading-6 text-slate-500">
           {pick(
             lang,
-            "Astuce : stabilisez votre téléphone devant le QR code. N'ouvrez jamais un lien issu d'un QR code inconnu.",
-            "نصيحة: إذا كان الرمز على شاشة، قرّب الكاميرا وثبّت الهاتف. لا تفتح الروابط من رموز مجهولة المصدر.",
+            "Astuce : stabilisez votre téléphone devant le QR code ou importez une capture contenant le code.",
+            "نصيحة: ثبّت الهاتف أمام الرمز أو اختر لقطة شاشة تحتوي رمز QR من المعرض.",
           )}
         </p>
       </div>

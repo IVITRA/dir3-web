@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { LanguageProvider } from "@/components/language-provider";
+import { MobileAppNav } from "@/components/mobile-app-nav";
 import { getDir, pick } from "@/lib/i18n";
 import { getServerLang } from "@/lib/i18n-server";
 
@@ -125,6 +126,7 @@ export default async function RootLayout({
           <SiteHeader />
           <main className="flex-1">{children}</main>
           <SiteFooter />
+          <MobileAppNav />
           <ServiceWorkerRegister />
         </LanguageProvider>
       </body>

@@ -42,6 +42,7 @@ const I18N = {
     errorNetwork: "تعذّر الاتصال بخادم دِرع. تحقق من اتصال الإنترنت.",
     errorTimeout: "استغرق الفحص وقتًا أطول من المتوقع. حاول مرة أخرى.",
     errorInvalid: "تعذّر فحص هذا الرابط لأنه غير صالح.",
+    errorRateLimited: "طلبات كثيرة في وقت قصير. انتظر دقيقة ثم حاول مرة أخرى.",
     errorOpeningNote: "سيُفتح الرابط بعد لحظات حسب إعداد «عند تعذّر الفحص».",
     errorAskNote: "يمكنك إعادة المحاولة أو المتابعة على مسؤوليتك.",
     invalidTitle: "رابط غير صالح",
@@ -52,6 +53,8 @@ const I18N = {
     close: "إغلاق التبويب",
     retry: "إعادة المحاولة",
     continue: "المتابعة على مسؤوليتي",
+    continueBlocked: "المتابعة على مسؤوليتي",
+    trustDomain: "السماح لهذا الموقع دائمًا",
     sensitiveNote: "فحصنا النطاق فقط حتى لا نستهلك رابطًا لاستخدام لمرة واحدة.",
     cachedNote: "نتيجة محفوظة مؤقتًا من فحص حديث.",
     privacy:
@@ -98,6 +101,8 @@ const I18N = {
     errorTimeout:
       "La vérification a pris plus de temps que prévu. Réessayez.",
     errorInvalid: "Ce lien n'a pas pu être vérifié car il est invalide.",
+    errorRateLimited:
+      "Trop de vérifications en peu de temps. Patientez une minute puis réessayez.",
     errorOpeningNote:
       "Le lien va s'ouvrir dans un instant selon le réglage « En cas d'échec ».",
     errorAskNote: "Vous pouvez réessayer ou continuer à vos risques.",
@@ -109,6 +114,8 @@ const I18N = {
     close: "Fermer l'onglet",
     retry: "Réessayer",
     continue: "Continuer à mes risques",
+    continueBlocked: "Continuer quand même (à mes risques)",
+    trustDomain: "Toujours autoriser ce site",
     sensitiveNote:
       "Seul le domaine a été vérifié pour ne pas consommer un lien à usage unique.",
     cachedNote: "Résultat mis en cache à partir d'une vérification récente.",
@@ -196,8 +203,8 @@ function addAction(label, variant, handler) {
   button.textContent = label;
   button.addEventListener("click", () => {
     button.disabled = true;
-    Promise.resolve(handler()).catch(() => {
-      button.disabled = false;
+    Promise.resolve(handler()).finally(() => {
+      if (button.isConnected) button.disabled = false;
     });
   });
   els.actions.append(button);
@@ -305,6 +312,7 @@ function render() {
       renderNote([t("sensitiveNote")]);
     }
     addAction(t("back"), "secondary", back);
+    addAction(t("close"), "secondary", closeTab);
     return;
   }
 
@@ -332,6 +340,12 @@ function render() {
     ]);
     addAction(t("back"), "primary", back);
     addAction(t("close"), "secondary", closeTab);
+    addAction(t("continueBlocked"), "danger-ghost", () =>
+      open({ allowBlocked: true }),
+    );
+    addAction(t("trustDomain"), "secondary btn-full", () =>
+      open({ allowBlocked: true, trustDomain: true }),
+    );
     return;
   }
 
@@ -356,9 +370,12 @@ function render() {
     ]);
     addAction(t("retry"), "primary", () => scan(true));
     if (state.settings.failMode === "ask") {
-      addAction(t("continue"), "danger-ghost", () => open(true));
+      addAction(t("continue"), "danger-ghost", () =>
+        open({ allowUnknown: true }),
+      );
     }
     addAction(t("back"), "secondary", back);
+    addAction(t("close"), "secondary", closeTab);
     return;
   }
 
@@ -394,18 +411,23 @@ function render() {
         ? t("errorTimeout")
         : state.errorCode === "network"
           ? t("errorNetwork")
-          : state.errorCode === "invalid_url"
-            ? t("errorInvalid")
-            : t("errorSubtitle"));
+          : state.errorCode === "rate_limited"
+            ? t("errorRateLimited")
+            : state.errorCode === "invalid_url"
+              ? t("errorInvalid")
+              : t("errorSubtitle"));
     if (state.pending && state.nonce) {
       addAction(t("retry"), "primary", () => scan(true));
       if (state.settings.failMode === "ask") {
-        addAction(t("continue"), "danger-ghost", () => open(false, true));
+        addAction(t("continue"), "danger-ghost", () =>
+          open({ allowUnscanned: true }),
+        );
       } else if (state.settings.failMode === "allow") {
         renderNote([t("errorOpeningNote")]);
       }
     }
     addAction(t("back"), "secondary", back);
+    addAction(t("close"), "secondary", closeTab);
     return;
   }
 
@@ -481,7 +503,7 @@ function scheduleUnscannedOpen() {
   if (state.openTimer) clearTimeout(state.openTimer);
   state.openTimer = setTimeout(() => {
     state.openTimer = null;
-    void open(false, true);
+    void open({ allowUnscanned: true });
   }, 1200);
 }
 
@@ -562,13 +584,10 @@ async function scan(force) {
   if (decision === "open") {
     setPhase("opening");
     render();
-    state.openTimer = setTimeout(
-      () => {
-        state.openTimer = null;
-        void open(false);
-      },
-      response.cached ? 150 : 650,
-    );
+    state.openTimer = setTimeout(() => {
+      state.openTimer = null;
+      void open();
+    }, 50);
     return;
   }
 
@@ -582,7 +601,12 @@ async function scan(force) {
   render();
 }
 
-async function open(allowUnknown, allowUnscanned = false) {
+async function open({
+  allowUnknown = false,
+  allowUnscanned = false,
+  allowBlocked = false,
+  trustDomain = false,
+} = {}) {
   if (!state.pending || !state.nonce) {
     setPhase("expired");
     render();
@@ -603,6 +627,8 @@ async function open(allowUnknown, allowUnscanned = false) {
         nonce: state.nonce,
         allowUnknown: Boolean(allowUnknown),
         allowUnscanned: Boolean(allowUnscanned),
+        allowBlocked: Boolean(allowBlocked),
+        trustDomain: Boolean(trustDomain),
       },
       15000,
     );
@@ -692,10 +718,10 @@ function bind() {
   }
 }
 
-async function gateReady() {
+async function gateReady(fallbackUrl) {
   let response = null;
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    response = await send({ type: "gate_ready" }, 12000);
+    response = await send({ type: "gate_ready", fallbackUrl }, 12000);
     if (!response?.ok) return response;
     if (response.pending || response.expired) return response;
     if (attempt < 5) {
@@ -707,8 +733,18 @@ async function gateReady() {
 
 async function init() {
   bind();
+  const hashUrl = window.location.hash.startsWith("#")
+    ? window.location.hash.slice(1)
+    : "";
+  if (hashUrl) {
+    try {
+      window.history.replaceState(null, "", chrome.runtime.getURL("gate.html"));
+    } catch {
+      // ignore
+    }
+  }
   try {
-    const response = await gateReady();
+    const response = await gateReady(hashUrl);
     if (!response?.ok) {
       setPhase("error");
       state.errorCode = response?.code || "ready";

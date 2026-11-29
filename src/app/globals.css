@@ -68,12 +68,9 @@ body {
   scrollbar-width: none;
 }
 
-/* standalone (PWA installé) : éviter que le contenu ne passe sous la barre de nav inférieure */
-@media (display-mode: standalone) {
-  main {
-    padding-bottom: 92px;
-  }
-  html[dir="rtl"] main {
-    padding-bottom: 92px;
+/* standalone (PWA installé) : l'espacement inférieur est géré par le spacer de MobileAppNav */
+@media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay) {
+  body {
+    overscroll-behavior-y: contain;
   }
 }

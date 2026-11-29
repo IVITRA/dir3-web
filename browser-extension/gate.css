@@ -265,7 +265,8 @@ body[data-phase="blocked"] .advice {
   flex: 1 1 160px;
 }
 
-.actions .btn-danger-ghost {
+.actions .btn-danger-ghost,
+.actions .btn-full {
   flex-basis: 100%;
 }
 

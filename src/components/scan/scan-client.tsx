@@ -13,9 +13,12 @@ import {
   ShieldCheck,
   Trash2,
   TriangleAlert,
+  Zap,
 } from "lucide-react";
 import type { ScanApiResponse, ScanResponse, Verdict } from "@/lib/scan/types";
 import { getVerdictLabel } from "@/lib/scan/types";
+import { extractSharedUrl } from "@/lib/scan/share";
+import { triggerHaptic, vibrateForVerdict } from "@/lib/haptics";
 import { VerdictCard } from "./verdict-card";
 import { QrScanner } from "./qr-scanner";
 import { ImageScan } from "./image-scan";
@@ -78,9 +81,11 @@ function loadHistory(): HistoryItem[] {
 export function ScanClient({
   initialUrl = "",
   shareMissed = false,
+  initialOpenQr = false,
 }: {
   initialUrl?: string;
   shareMissed?: boolean;
+  initialOpenQr?: boolean;
 }) {
   const { lang } = useLanguage();
   const router = useRouter();
@@ -90,7 +95,7 @@ export function ScanClient({
   const [result, setResult] = useState<ScanResponse | null>(null);
   const [scannedUrl, setScannedUrl] = useState("");
   const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [showQr, setShowQr] = useState(false);
+  const [showQr, setShowQr] = useState(initialOpenQr);
   const [copied, setCopied] = useState(false);
   const autoScanned = useRef<string | null>(null);
   const langRescan = useRef<string | null>(null);
@@ -104,13 +109,13 @@ export function ScanClient({
     // ننظّف نص المشاركة والرابط من شريط العنوان بعد قراءتهما،
     // حتى لا يبقى محتوى الرسالة في سجل المتصفح أو في رابط قابل للمشاركة.
     // نستخدم router.replace حتى يبقى عنوان Next نظيفًا أيضًا بعد تبديل اللغة.
-    if (!initialUrl && !shareMissed) return;
+    if (!initialUrl && !shareMissed && !initialOpenQr) return;
 
     const current = new URL(window.location.href);
     if (!current.search) return;
 
     router.replace(`${current.pathname}${current.hash}`, { scroll: false });
-  }, [initialUrl, shareMissed, router]);
+  }, [initialUrl, shareMissed, initialOpenQr, router]);
 
   const persistHistory = (next: HistoryItem[]) => {
     setHistory(next);
@@ -175,6 +180,7 @@ export function ScanClient({
       setResult(data);
       setScannedUrl(value);
       saveHistory(data);
+      vibrateForVerdict(data.verdict);
     } catch {
       setError(
         pick(
@@ -207,6 +213,30 @@ export function ScanClient({
     void runScan(scannedUrl);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang, result, loading, scannedUrl]);
+
+  const pasteAndScan = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const trimmed = text.trim();
+      if (!trimmed) {
+        setError(pick(lang, "Le presse-papiers est vide.", "الحافظة فارغة."));
+        return;
+      }
+      const extracted = extractSharedUrl({ text: trimmed }) ?? trimmed;
+      triggerHaptic(20);
+      setUrl(extracted);
+      setError(null);
+      void runScan(extracted);
+    } catch {
+      setError(
+        pick(
+          lang,
+          "Impossible de lire le presse-papiers. Collez le lien manuellement.",
+          "لم نتمكن من قراءة الحافظة. الصق الرابط يدويًا.",
+        ),
+      );
+    }
+  };
 
   const pasteFromClipboard = async () => {
     try {
@@ -338,6 +368,15 @@ export function ScanClient({
         </form>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void pasteAndScan()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Zap className="h-4 w-4 text-brand-600" />
+            {pick(lang, "Coller et analyser", "لصق وفحص فوري")}
+          </button>
           <ImageScan
             onUrl={(value) => {
               setUrl(value);

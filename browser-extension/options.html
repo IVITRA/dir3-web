@@ -20,57 +20,57 @@
     </header>
 
     <section class="hero card">
-      <h1 data-i18n="title">إعدادات دِرع</h1>
+      <h1 data-i18n="title">Options de Bouclier</h1>
       <p class="muted" data-i18n="subtitle">
-        تحكم في طريقة فحص المواقع وحظرها قبل فتحها.
+        Contrôlez la façon dont les sites sont vérifiés et bloqués avant ouverture.
       </p>
     </section>
 
     <form id="settingsForm" novalidate>
       <section class="card">
-        <h2 data-i18n="protectionTitle">الحماية</h2>
+        <h2 data-i18n="protectionTitle">Protection</h2>
 
         <div class="row row-between">
           <div class="row-text">
-            <strong data-i18n="protectionEnabled">تفعيل الحماية التلقائية</strong>
+            <strong data-i18n="protectionEnabled">Activer la protection automatique</strong>
             <small data-i18n="protectionEnabledHint">
-              اعترض التنقلات وافحص كل موقع قبل فتحه.
+              Interceptez les navigations et vérifiez chaque site avant de l'ouvrir.
             </small>
           </div>
           <label class="switch">
             <input type="checkbox" id="protectionEnabled" checked>
             <span class="slider" aria-hidden="true"></span>
-            <span class="sr-only" data-i18n="protectionEnabled">تفعيل الحماية التلقائية</span>
+            <span class="sr-only" data-i18n="protectionEnabled">Activer la protection automatique</span>
           </label>
         </div>
 
         <div class="row">
           <input type="checkbox" id="blockSuspicious" checked>
           <div class="row-text">
-            <strong data-i18n="blockSuspicious">حظر المواقع المشبوهة</strong>
+            <strong data-i18n="blockSuspicious">Bloquer les sites suspects</strong>
             <small data-i18n="blockSuspiciousHint">
-              عند التعطيل، تُفتح المواقع المشبوهة بعد عرض النتيجة بدل حظرها. تبقى مواقع الخطر المرتفع محظورة.
+              Si désactivé, les sites suspects s'ouvrent après affichage du résultat. Les sites à risque élevé restent bloqués.
             </small>
           </div>
         </div>
 
         <label class="field">
-          <span data-i18n="failMode">عند تعذّر الفحص</span>
+          <span data-i18n="failMode">En cas d'échec de vérification</span>
           <select id="failMode">
-            <option value="ask" data-i18n="failAsk">اسألني قبل الفتح</option>
-            <option value="block" data-i18n="failBlock">لا تفتح الرابط</option>
-            <option value="allow" data-i18n="failAllow">افتح الرابط</option>
+            <option value="ask" data-i18n="failAsk">Me demander avant d'ouvrir</option>
+            <option value="block" data-i18n="failBlock">Ne pas ouvrir le lien</option>
+            <option value="allow" data-i18n="failAllow">Ouvrir le lien</option>
           </select>
           <small data-i18n="failHint">
-            يُستخدم عندما يتعذّر على خادم دِرع إكمال الفحص.
+            Utilisé lorsque le serveur Bouclier ne peut pas terminer la vérification.
           </small>
         </label>
       </section>
 
       <section class="card">
-        <h2 data-i18n="allowlistTitle">الاستثناءات</h2>
+        <h2 data-i18n="allowlistTitle">Exceptions</h2>
         <p class="muted" data-i18n="allowlistHint">
-          أضف نطاقًا واحدًا في كل سطر لفتحه دون فحص. مثال: example.com
+          Ajoutez un domaine par ligne pour l'ouvrir sans vérification. Exemple : example.com
         </p>
         <textarea
           id="allowlist"
@@ -81,37 +81,37 @@
           data-i18n-placeholder="allowlistPlaceholder"
         ></textarea>
         <p class="muted" data-i18n="allowlistNote">
-          تُطبّق الاستثناءات على النطاق وكل نطاقاته الفرعية. لا تضف نطاقات لا تثق بها.
+          Les exceptions s'appliquent au domaine et à ses sous-domaines. N'ajoutez pas de domaines auxquels vous ne faites pas confiance.
         </p>
       </section>
 
       <section class="card">
-        <h2 data-i18n="privacyTitle">الخصوصية والصلاحيات</h2>
+        <h2 data-i18n="privacyTitle">Confidentialité et autorisations</h2>
         <p class="muted" data-i18n="privacyText">
-          تُحفظ نتائج الفحص مؤقتًا في جلسة المتصفح وتُحذف عند إغلاقه. لا نحفظ المسارات أو معاملات الاستعلام.
+          Les résultats de vérification sont conservés temporairement dans la session du navigateur et supprimés à sa fermeture. Nous ne conservons ni les chemins ni les paramètres de requête.
         </p>
         <p class="muted" data-i18n="permissionsText">
-          تحتاج الإضافة إلى قراءة عناوين التنقل واعتراضها قبل فتح الصفحة. لا يُرسل عنوان URL كامل إلى خادم دِرع إلا عند الفحص، ولا يُحفظ بشكل دائم.
+          L'extension doit lire et intercepter les navigations avant l'ouverture de la page. L'URL complète n'est envoyée au serveur Bouclier que lors de la vérification, et n'est jamais conservée durablement.
         </p>
         <div class="row row-between">
           <div class="row-text">
-            <strong data-i18n="clearCache">مسح ذاكرة الفحص</strong>
+            <strong data-i18n="clearCache">Vider le cache de vérification</strong>
             <small data-i18n="clearCacheHint">
-              احذف النتائج المؤقتة لإجبار الإضافة على فحص المواقع من جديد.
+              Supprimez les résultats temporaires pour forcer une nouvelle vérification des sites.
             </small>
           </div>
           <button type="button" class="btn btn-secondary" id="clearCacheBtn" data-i18n="clearCacheAction">
-            مسح
+            Vider
           </button>
         </div>
       </section>
 
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" id="saveBtn" data-i18n="save">
-          حفظ الإعدادات
+          Enregistrer les options
         </button>
         <button type="button" class="btn btn-secondary" id="resetBtn" data-i18n="reset">
-          إعادة التعيين
+          Réinitialiser
         </button>
         <span class="save-status" id="saveStatus" role="status" aria-live="polite"></span>
       </div>
@@ -119,7 +119,7 @@
 
     <footer class="options-footer">
       <a href="https://dir3-web.vercel.app/" target="_blank" rel="noopener" data-i18n="website">
-        زيارة موقع دِرع
+        Visiter le site Bouclier
       </a>
     </footer>
   </main>

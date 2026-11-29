@@ -28,8 +28,8 @@ function createCanvas(width: number, height: number): HTMLCanvasElement {
   return canvas;
 }
 
-function drawVideoFrame(
-  video: HTMLVideoElement,
+function drawSource(
+  source: CanvasImageSource,
   width: number,
   height: number,
 ): HTMLCanvasElement {
@@ -39,7 +39,7 @@ function drawVideoFrame(
 
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
-  context.drawImage(video, 0, 0, width, height);
+  context.drawImage(source, 0, 0, width, height);
 
   return canvas;
 }
@@ -149,16 +149,18 @@ function frameSignature(source: HTMLCanvasElement): string {
   return hash;
 }
 
-export function captureVideoFrame(
-  video: HTMLVideoElement,
+function buildCapturedFrame(
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
 ): CapturedFrame | null {
-  if (!video.videoWidth || !video.videoHeight) return null;
+  if (!sourceWidth || !sourceHeight) return null;
 
   try {
-    const previewScale = Math.min(1, PREVIEW_MAX_WIDTH / video.videoWidth);
-    const width = Math.max(1, Math.round(video.videoWidth * previewScale));
-    const height = Math.max(1, Math.round(video.videoHeight * previewScale));
-    const previewCanvas = drawVideoFrame(video, width, height);
+    const previewScale = Math.min(1, PREVIEW_MAX_WIDTH / sourceWidth);
+    const width = Math.max(1, Math.round(sourceWidth * previewScale));
+    const height = Math.max(1, Math.round(sourceHeight * previewScale));
+    const previewCanvas = drawSource(source, width, height);
     const dataUrl = previewCanvas.toDataURL(
       "image/jpeg",
       PREVIEW_JPEG_QUALITY,
@@ -172,12 +174,12 @@ export function captureVideoFrame(
 
     try {
       const ocrScale =
-        video.videoWidth < OCR_MIN_WIDTH
-          ? Math.min(OCR_MAX_SCALE, OCR_MAX_WIDTH / video.videoWidth)
-          : Math.min(1, OCR_MAX_WIDTH / video.videoWidth);
-      ocrWidth = Math.max(1, Math.round(video.videoWidth * ocrScale));
-      ocrHeight = Math.max(1, Math.round(video.videoHeight * ocrScale));
-      ocrCanvas = enhanceForOcr(drawVideoFrame(video, ocrWidth, ocrHeight));
+        sourceWidth < OCR_MIN_WIDTH
+          ? Math.min(OCR_MAX_SCALE, OCR_MAX_WIDTH / sourceWidth)
+          : Math.min(1, OCR_MAX_WIDTH / sourceWidth);
+      ocrWidth = Math.max(1, Math.round(sourceWidth * ocrScale));
+      ocrHeight = Math.max(1, Math.round(sourceHeight * ocrScale));
+      ocrCanvas = enhanceForOcr(drawSource(source, ocrWidth, ocrHeight));
     } catch {
       // إن فشل التحسين نستخدم نسخة المعاينة؛ الأفضل من فقدان اللقطة.
       ocrCanvas = previewCanvas;
@@ -197,6 +199,48 @@ export function captureVideoFrame(
   } catch {
     return null;
   }
+}
+
+export function captureVideoFrame(
+  video: HTMLVideoElement,
+): CapturedFrame | null {
+  return buildCapturedFrame(video, video.videoWidth, video.videoHeight);
+}
+
+export async function captureImageFile(
+  file: Blob,
+): Promise<CapturedFrame | null> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        return buildCapturedFrame(bitmap, bitmap.width, bitmap.height);
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      // fallback to HTMLImageElement
+    }
+  }
+
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const frame = buildCapturedFrame(
+        img,
+        img.naturalWidth || img.width,
+        img.naturalHeight || img.height,
+      );
+      URL.revokeObjectURL(url);
+      resolve(frame);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
 }
 
 const NIBBLE_BITS = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];

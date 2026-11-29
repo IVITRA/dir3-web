@@ -22,6 +22,7 @@ import {
   TEMP_ALLOW_RULE_MAX,
   FIXED_ALLOW_DOMAINS,
   normalizeSettings,
+  normalizeDomain,
   isHttpUrl,
   hostOf,
   originOf,
@@ -47,12 +48,28 @@ const PENDING_TTL_MS = 2 * 60 * 1000;
 const APPROVED_TTL_MS = 15 * 60 * 1000;
 const SCAN_TIMEOUT_MS = 26_000;
 
-let setupDone = false;
+let readyPromise = null;
+let rulesSyncChain = Promise.resolve();
+const tabQueues = new Map();
 
-async function ensureSetup() {
-  if (setupDone) return;
-  setupDone = true;
-  await setup();
+function enqueueTab(tabId, fn) {
+  if (!Number.isInteger(tabId) || tabId < 0) return fn();
+  const prev = tabQueues.get(tabId) ?? Promise.resolve();
+  const next = prev.then(fn, fn).finally(() => {
+    if (tabQueues.get(tabId) === next) tabQueues.delete(tabId);
+  });
+  tabQueues.set(tabId, next);
+  return next;
+}
+
+function ensureReady() {
+  if (!readyPromise) {
+    readyPromise = initWorker().catch((error) => {
+      readyPromise = null;
+      throw error;
+    });
+  }
+  return readyPromise;
 }
 
 const gateUrl = chrome.runtime.getURL("gate.html");
@@ -108,11 +125,19 @@ async function saveSettings(raw, lang) {
 // قواعد DNR
 // ---------------------------------------------------------------------------
 
-async function syncDynamicRules(settings) {
+function syncDynamicRules(settings) {
+  rulesSyncChain = rulesSyncChain.then(
+    () => performSyncDynamicRules(settings),
+    () => performSyncDynamicRules(settings),
+  );
+  return rulesSyncChain;
+}
+
+async function performSyncDynamicRules(settings) {
   const value = settings ?? (await getSettings());
 
   const addRules = [];
-  if (value.protectionEnabled) addRules.push(buildGateRule());
+  if (value.protectionEnabled) addRules.push(buildGateRule(gateUrl));
   addRules.push(...buildFixedAllowRules());
 
   const seen = new Set(FIXED_ALLOW_DOMAINS);
@@ -139,7 +164,7 @@ async function syncDynamicRules(settings) {
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
   } catch (error) {
     console.error("dir3_rules_update", error?.message ?? error);
-    // لا نترك الحماية معطلة بسبب قاعدة استثناء واحدة فاسدة.
+    // لا نترك الحماية معطلة بسبب قاعدة استثناء أو regexSubstitution غير مدعوم.
     try {
       await chrome.declarativeNetRequest.updateDynamicRules({
         removeRuleIds,
@@ -606,7 +631,10 @@ async function refreshBadgeForTab(tabId, url) {
 
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0) return;
-  void ensureSetup().then(() => void handleBeforeNavigate(details));
+  void ensureReady().catch((error) =>
+    console.error("dir3_ensure_ready", error?.message ?? error),
+  );
+  void enqueueTab(details.tabId, () => handleBeforeNavigate(details));
 });
 
 async function handleBeforeNavigate(details) {
@@ -622,7 +650,7 @@ async function handleBeforeNavigate(details) {
     const host = hostOf(details.url);
     if (!host) return;
 
-    const approved = await readApproved(tabId);
+    const approved = await pruneApproved(tabId);
     if (isApprovedHost(approved, host)) {
       await clearPending(tabId);
       return;
@@ -651,31 +679,84 @@ async function handleBeforeNavigate(details) {
 
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId !== 0) return;
-  void ensureSetup().then(() => void handleCommitted(details));
+  void ensureReady().catch((error) =>
+    console.error("dir3_ensure_ready", error?.message ?? error),
+  );
+  void enqueueTab(details.tabId, () => handleCommitted(details));
 });
 
 async function handleCommitted(details) {
   if (details.url.startsWith(gateUrl)) return;
   const tabId = details.tabId;
-  if (!Number.isInteger(tabId)) return;
+  if (!Number.isInteger(tabId) || tabId < 0) return;
   try {
     await clearPending(tabId);
-    await refreshBadgeForTab(tabId, details.url);
+    const settings = await getSettings();
+    const host = hostOf(details.url);
+    if (!host || !settings.protectionEnabled || isAllowlistedHost(host, settings.allowlist)) {
+      await refreshBadgeForTab(tabId, details.url);
+      return;
+    }
+
+    const approved = await pruneApproved(tabId);
+    if (isApprovedHost(approved, host)) {
+      await refreshBadgeForTab(tabId, details.url);
+      return;
+    }
+
+    // في حال تجاوز تنقلٌ البوابة (مثل إرسال POST لرابط خارجي أو تنقل مخبّأ)،
+    // نفحصه تلقائيًا ونعيد التوجيه للبوابة إذا كان خطرًا أو مشبوهًا.
+    await setBadge(tabId, "scan", "Bouclier — vérification…");
+    const scan = await scanUrlForUi(details.url, settings.lang, false);
+    if (scan.ok) {
+      await setBadgeFromResult(tabId, scan.result, settings.lang);
+      const decision = decisionFor(scan.result, settings);
+      if (decision === "open") return;
+    } else {
+      await setBadge(tabId, "unknown");
+      if (settings.failMode === "allow") return;
+    }
+
+    let currentTab;
+    try {
+      currentTab = await chrome.tabs.get(tabId);
+    } catch {
+      return;
+    }
+    if (currentTab?.url !== details.url) return;
+
+    await writePending(tabId, {
+      url: details.url,
+      at: Date.now(),
+      nonce: crypto.randomUUID(),
+      transitionType: details.transitionType,
+      qualifiers: Array.isArray(details.transitionQualifiers)
+        ? details.transitionQualifiers.slice(0, 8)
+        : [],
+    });
+    await chrome.tabs.update(tabId, { url: gateUrl });
   } catch (error) {
     console.error("dir3_committed", error?.message ?? error);
   }
 }
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  void cleanupTempRules(tabId);
-  void clearPending(tabId);
+  void enqueueTab(tabId, async () => {
+    await cleanupTempRules(tabId);
+    await clearPending(tabId);
+  });
 });
 
 // ---------------------------------------------------------------------------
 // البوابة
 // ---------------------------------------------------------------------------
 
-async function handleGateReady(sender) {
+function sameNavTarget(leftUrl, rightUrl) {
+  if (!leftUrl || !rightUrl) return false;
+  return leftUrl.split("#")[0] === rightUrl.split("#")[0];
+}
+
+async function handleGateReady(message, sender) {
   const tabId = sender.tab?.id;
   if (!Number.isInteger(tabId)) {
     return { ok: false, code: "no_tab" };
@@ -685,23 +766,37 @@ async function handleGateReady(sender) {
   }
 
   const settings = await getSettings();
-  const pending = await readPending(tabId);
+  const fallbackUrl =
+    typeof message?.fallbackUrl === "string" &&
+    isHttpUrl(message.fallbackUrl) &&
+    !message.fallbackUrl.startsWith(gateUrl)
+      ? message.fallbackUrl
+      : null;
+
+  let pending = await readPending(tabId);
+  const pendingExpired =
+    pending && (!Number.isFinite(pending.at) || Date.now() - pending.at > PENDING_TTL_MS);
+  if (pendingExpired) {
+    await clearPending(tabId);
+    pending = null;
+  }
+
+  if (fallbackUrl && (!pending || !sameNavTarget(pending.url, fallbackUrl))) {
+    pending = {
+      url: fallbackUrl,
+      at: Date.now(),
+      nonce: crypto.randomUUID(),
+      transitionType: "redirect_fallback",
+      qualifiers: [],
+    };
+    await writePending(tabId, pending);
+  }
+
   if (!pending) {
     return {
       ok: true,
       pending: null,
-      expired: false,
-      settings: publicSettings(settings),
-      lang: settings.lang,
-    };
-  }
-
-  if (!Number.isFinite(pending.at) || Date.now() - pending.at > PENDING_TTL_MS) {
-    await clearPending(tabId);
-    return {
-      ok: true,
-      pending: null,
-      expired: true,
+      expired: Boolean(pendingExpired),
       settings: publicSettings(settings),
       lang: settings.lang,
     };
@@ -709,7 +804,7 @@ async function handleGateReady(sender) {
 
   pending.at = Date.now();
   await writePending(tabId, pending);
-  await setBadge(tabId, "scan", settings.lang === "fr" ? "Bouclier — vérification…" : "دِرع — جارٍ التحقق…");
+  await setBadge(tabId, "scan", "Bouclier — vérification…");
 
   return {
     ok: true,
@@ -812,6 +907,8 @@ async function handleGateOpen(message, sender) {
 
   const allowUnscanned =
     Boolean(message?.allowUnscanned) && settings.failMode !== "block";
+  const allowBlocked = Boolean(message?.allowBlocked);
+  const trustDomain = Boolean(message?.trustDomain);
 
   if (!result && !allowUnscanned) return { ok: false, code: "rescan" };
 
@@ -821,9 +918,19 @@ async function handleGateOpen(message, sender) {
       Boolean(message?.allowUnknown) &&
       result.verdict === "unknown" &&
       settings.failMode === "ask";
+    const allowDanger =
+      (allowBlocked || trustDomain) &&
+      (result.verdict === "high_risk" || result.verdict === "suspicious");
 
-    if (decision !== "open" && !allowUnknown) {
+    if (decision !== "open" && !allowUnknown && !allowDanger) {
       return { ok: false, code: "blocked" };
+    }
+  }
+
+  if (trustDomain) {
+    const trustedDomain = normalizeDomain(host);
+    if (trustedDomain && !settings.allowlist.includes(trustedDomain)) {
+      await saveSettings({ allowlist: [...settings.allowlist, trustedDomain] }, lang);
     }
   }
 
@@ -858,6 +965,12 @@ async function handleGateBack(sender) {
     return { ok: true };
   } catch {
     try {
+      const tab = await chrome.tabs.get(tabId);
+      const windowTabs = await chrome.tabs.query({ windowId: tab.windowId });
+      if (windowTabs.length > 1) {
+        await chrome.tabs.remove(tabId);
+        return { ok: true };
+      }
       await chrome.tabs.update(tabId, { url: "https://dir3-web.vercel.app/" });
       return { ok: true };
     } catch {
@@ -892,6 +1005,10 @@ async function handleTabStatus(message) {
     tab = await chrome.tabs.get(tabId);
   } catch {
     return { ok: false, code: "no_tab" };
+  }
+
+  if (typeof tab.url === "string" && tab.url.startsWith(gateUrl)) {
+    return { ok: true, status: null, reason: "gate", gate: true };
   }
 
   if (!isHttpUrl(tab.url)) {
@@ -933,42 +1050,105 @@ async function handleRecheckTab(message) {
   await cleanupTempRules(tabId);
   await setBadge(tabId, "scan");
 
+  const settings = await getSettings();
+  const host = hostOf(tab.url);
+  if (!settings.protectionEnabled || isAllowlistedHost(host, settings.allowlist)) {
+    const res = await scanUrlForUi(tab.url, settings.lang, true);
+    if (res.ok) await setBadgeFromResult(tabId, res.result, settings.lang);
+    else await setBadge(tabId, "unknown");
+    return { ok: res.ok, reloaded: false, result: res.result ?? null };
+  }
+
   try {
     await chrome.tabs.reload(tabId);
-    return { ok: true };
+    return { ok: true, reloaded: true };
   } catch {
     return { ok: false, code: "reload_failed" };
   }
 }
 
+async function handleOpenUrlAllowed(message) {
+  const url = typeof message?.url === "string" ? message.url.trim() : "";
+  if (!isHttpUrl(url)) return { ok: false, code: "invalid_url" };
+  const hosts = hostsForResult(message?.result, url);
+  if (hosts.length === 0) return { ok: false, code: "invalid_url" };
+
+  let tab;
+  try {
+    tab = await chrome.tabs.create({ url: gateUrl });
+    if (!Number.isInteger(tab?.id)) return { ok: false, code: "open_failed" };
+    await addTempAllowRules(tab.id, hosts);
+    await chrome.tabs.update(tab.id, { url });
+    if (message?.result) {
+      const settings = await getSettings();
+      await setBadgeFromResult(tab.id, message.result, settings.lang);
+    }
+    return { ok: true };
+  } catch (error) {
+    if (Number.isInteger(tab?.id)) {
+      await cleanupTempRules(tab.id);
+    }
+    console.error("dir3_open_url_allowed", error?.message ?? error);
+    return { ok: false, code: "open_failed" };
+  }
+}
+
+async function handleAllowDomain(message, allow) {
+  const domain = normalizeDomain(message?.domain);
+  if (!domain) return { ok: false, code: "invalid_domain" };
+  const current = await getSettings();
+  const nextList = allow
+    ? current.allowlist.includes(domain)
+      ? current.allowlist
+      : [...current.allowlist, domain]
+    : current.allowlist.filter((item) => item !== domain);
+  const saved = await saveSettings({ allowlist: nextList }, current.lang);
+  return {
+    ok: true,
+    domain,
+    allowlist: saved.allowlist,
+    settings: publicSettings(saved),
+  };
+}
+
 async function handleMessage(message, sender) {
-  await ensureSetup();
+  await ensureReady();
   if (sender?.id !== chrome.runtime.id) {
     return { ok: false, code: "forbidden" };
   }
 
   switch (message?.type) {
     case "gate_ready":
-      return handleGateReady(sender);
+      return enqueueTab(sender.tab?.id, () => handleGateReady(message, sender));
     case "gate_scan":
-      return handleGateScan(message, sender);
+      return enqueueTab(sender.tab?.id, () => handleGateScan(message, sender));
     case "gate_open":
-      return handleGateOpen(message, sender);
+      return enqueueTab(sender.tab?.id, () => handleGateOpen(message, sender));
     case "gate_back":
-      return handleGateBack(sender);
+      return enqueueTab(sender.tab?.id, () => handleGateBack(sender));
     case "gate_close":
-      return handleGateClose(sender);
+      return enqueueTab(sender.tab?.id, () => handleGateClose(sender));
     case "scan_url": {
       const url = typeof message.url === "string" ? message.url.trim() : "";
       if (!isHttpUrl(url)) return { ok: false, code: "invalid_url", message: "" };
       const settings = await getSettings();
       const lang = message.lang === "fr" ? "fr" : settings.lang;
-      return scanUrlForUi(url, lang, Boolean(message.force));
+      const res = await scanUrlForUi(url, lang, Boolean(message.force));
+      if (res.ok && Number.isInteger(message.tabId)) {
+        await setBadgeFromResult(message.tabId, res.result, lang);
+      }
+      return res;
     }
     case "tab_status":
       return handleTabStatus(message);
     case "recheck_tab":
       return handleRecheckTab(message);
+    case "allow_domain":
+      return handleAllowDomain(message, true);
+    case "remove_allow_domain":
+      return handleAllowDomain(message, false);
+    case "open_url_allowed":
+      return handleOpenUrlAllowed(message);
     case "get_settings": {
       const settings = await getSettings();
       return { ok: true, settings: publicSettings(settings), lang: settings.lang, allowlist: settings.allowlist };
@@ -1020,18 +1200,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // التثبيت والتشغيل
 // ---------------------------------------------------------------------------
 
-async function setup() {
+async function initWorker() {
   await ensureDefaults();
   const settings = await getSettings();
   await syncDynamicRules(settings);
   await syncContextMenus(settings.lang);
-  await reconcileSession();
 
   try {
     await chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
   } catch {
     // متاح في الإصدارات الحديثة فقط.
   }
+}
+
+async function setup() {
+  readyPromise = initWorker();
+  await readyPromise;
+  await reconcileSession();
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -1057,16 +1242,17 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  void ensureSetup().then(() => {
+  void ensureReady().then(() => {
     if (info.menuItemId === "dir3-open-link" && isHttpUrl(info.linkUrl)) {
-    chrome.tabs.create({ url: info.linkUrl }).catch((error) =>
-      console.error("dir3_menu_open", error?.message ?? error),
-    );
-    return;
-  }
-  if (info.menuItemId === "dir3-recheck" && Number.isInteger(tab?.id)) {
-    handleRecheckTab({ tabId: tab.id }).catch((error) =>
-      console.error("dir3_menu_recheck", error?.message ?? error),
-    );
-  }
+      chrome.tabs.create({ url: info.linkUrl }).catch((error) =>
+        console.error("dir3_menu_open", error?.message ?? error),
+      );
+      return;
+    }
+    if (info.menuItemId === "dir3-recheck" && Number.isInteger(tab?.id)) {
+      handleRecheckTab({ tabId: tab.id }).catch((error) =>
+        console.error("dir3_menu_recheck", error?.message ?? error),
+      );
+    }
+  });
 });
