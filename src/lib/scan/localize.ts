@@ -222,6 +222,8 @@ function translateReasonText(reason: ScanReason): string {
       const techniques = m?.[1]?.replace(/،/g, ", ") ?? "obfuscation";
       return `Code JavaScript obfusqué détecté sur la page (${techniques}).`;
     }
+    case "waf_challenge":
+      return "Le site a répondu par un défi de sécurité (WAF) ; la page réelle n'a pas pu être vérifiée.";
     case "meta_refresh_cross":
       return "La page redirige automatiquement vers un autre domaine via meta refresh.";
     case "js_redirect_cross":
@@ -399,6 +401,8 @@ function translateAction(action: string): string {
       "Accédez au service via son application officielle ou un lien que vous avez enregistré vous-même.",
     "فعّل التحقق بخطوتين لحساباتك المهمة.":
       "Activez la double authentification sur vos comptes importants.",
+    "الموقع يحجب الفحص الآلي؛ النتيجة غير حاسمة، تعامل مع الرابط بحذر.":
+      "Le site bloque l'inspection automatique ; le résultat n'est pas concluant, restez prudent.",
     "لم نستطع التحقق بالكامل؛ لا تعتمد على النتيجة وحدها.":
       "La vérification est incomplète : ne vous fiez pas uniquement à ce résultat.",
     "لا تفتح الرابط إذا وصل بطلب بيانات أو دفع أو رمز تحقق.":
@@ -607,6 +611,8 @@ function translateSourceDetail(detail: string): string {
     "الموقع لا يدعم HTTPS": "HTTPS non pris en charge",
     "فشل الاتصال": "Connexion échouée",
     "لا محتوى HTML لتحليله": "Aucun contenu HTML à analyser",
+    "صفحة تحدٍّ أمني (WAF) — لم يُحلَّل المحتوى الحقيقي":
+      "Écran de protection (WAF) — le contenu réel n'a pas été analysé",
     "حجب Google الطلب الآلي": "Requête automatisée bloquée par Google",
     "استجابة غير متوقعة": "Réponse inattendue",
     "لا محتوى غير آمن معروف.": "Aucun contenu dangereux connu.",
@@ -664,6 +670,7 @@ function translateSourceDetail(detail: string): string {
 
   out = translateCloakingDetail(out) ?? out;
   out = translateTlsError(out);
+  out = out.replace(/تحدٍّ أمني \(WAF\)/g, "défi de sécurité (WAF)");
   out = out.replace(
     /العمر\s+([^.·،]+)/g,
     (_, age: string) => `Âge : ${translateAge(age.trim())}`,

@@ -91,9 +91,9 @@ const styles = {
     bannerFr: "Vérification incomplète.",
     bannerAr: "تعذّر التحقق بالكامل.",
     subFr:
-      "Les sources interrogées n'ont pas fourni assez d'éléments. Restez prudent face à ce lien.",
+      "La vérification n'a pas pu être complète. Restez prudent et ne saisissez aucune donnée sans confirmation.",
     subAr:
-      "لم نتمكن من استشارة مصادر كافية. لا تعتمد على النتيجة وحدها، وتعامل مع الرابط بحذر.",
+      "لم يكتمل التحقق من محتوى الصفحة. ابقَ حذرًا ولا تدخل أي بيانات دون تأكيد.",
   },
 } as const;
 

@@ -778,6 +778,10 @@ export function analyzeHtml(
   const challengePage =
     /checking\s+your\s+browser|just\s+a\s+moment|enable\s+javascript\s+and\s+cookies\s+to\s+continue|cf-chl|ddos\s+protection\s+by|attention\s+required.*cloudflare|verify\s+you\s+are\s+human/.test(
       lowerText,
+    ) ||
+    // صفحات تحدّي WAF غالبًا بلا نص مرئي، لذلك نكشفها من علاماتها داخل HTML.
+    /window\.gokuProps|awsWafCookieDomainList|_cf_chl_opt|cf_chl_|challenge-platform\/|captcha-delivery\.com|_Incapsula_Resource|px-captcha/i.test(
+      html,
     );
 
   const hasAbout =

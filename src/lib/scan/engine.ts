@@ -538,7 +538,9 @@ function collectTransportSignals(
 
   if (!http?.ok) return;
 
-  if (http.cookiesInsecure && http.cookiesInsecure > 0) {
+  const challenge = Boolean(evidence.page?.challengePage);
+
+  if (!challenge && http.cookiesInsecure && http.cookiesInsecure > 0) {
     collector.add(
       "insecure_cookies",
       "transport",
@@ -548,23 +550,25 @@ function collectTransportSignals(
     );
   }
 
-  const grade = http.headerGrade;
-  if (grade === "F" || grade === "E" || grade === "D") {
-    collector.add(
-      "weak_headers",
-      "transport",
-      grade === "F" ? "medium" : "low",
-      grade === "F" ? 10 : grade === "E" ? 8 : 6,
-      `ترويسات الحماية ضعيفة (التقدير ${grade}).`,
-    );
-  } else if (grade === "C") {
-    collector.add(
-      "moderate_headers",
-      "transport",
-      "info",
-      2,
-      "ترويسات الحماية متوسطة (التقدير C).",
-    );
+  if (!challenge) {
+    const grade = http.headerGrade;
+    if (grade === "F" || grade === "E" || grade === "D") {
+      collector.add(
+        "weak_headers",
+        "transport",
+        grade === "F" ? "medium" : "low",
+        grade === "F" ? 10 : grade === "E" ? 8 : 6,
+        `ترويسات الحماية ضعيفة (التقدير ${grade}).`,
+      );
+    } else if (grade === "C") {
+      collector.add(
+        "moderate_headers",
+        "transport",
+        "info",
+        2,
+        "ترويسات الحماية متوسطة (التقدير C).",
+      );
+    }
   }
 }
 
@@ -674,7 +678,8 @@ function collectContentSignals(
     );
   }
 
-  if (page.obfuscation.length > 0) {
+  // صفحة تحدّي WAF تكون مشوّشة بطبيعتها؛ لا نحسبها كإشارة على الموقع الحقيقي.
+  if (page.obfuscation.length > 0 && !page.challengePage) {
     const strong = page.obfuscation.some((label) =>
       ["packer", "eval", "document.write", "base64-blob"].includes(label),
     );
@@ -1144,6 +1149,12 @@ function buildActions(
 ): string[] {
   const actions: string[] = [];
 
+  if (evidence.page?.challengePage && verdict === "unknown") {
+    actions.push(
+      "الموقع يحجب الفحص الآلي؛ النتيجة غير حاسمة، تعامل مع الرابط بحذر.",
+    );
+  }
+
   if (verdict === "high_risk") {
     actions.push("لا تفتح الرابط ولا تدخل أي بيانات.");
     actions.push(
@@ -1341,7 +1352,7 @@ function buildSources(
             : (http.error ?? "فشل الاتصال")
           : !http.ok
             ? (http.error ?? "فشل الاتصال")
-            : `HTTP ${http.status}${http.redirects.length ? ` · ${http.redirects.length} تحويل` : ""}`,
+            : `HTTP ${http.status}${http.redirects.length ? ` · ${http.redirects.length} تحويل` : ""}${evidence.page?.challengePage ? " · تحدٍّ أمني (WAF)" : ""}`,
   });
 
   const page = evidence.page;
@@ -1351,12 +1362,16 @@ function buildSources(
     label: "تحليل الصفحة",
     status: !page
       ? "skipped"
-      : contentPoints > 0
-        ? "hit"
-        : "clean",
+      : page.challengePage
+        ? "skipped"
+        : contentPoints > 0
+          ? "hit"
+          : "clean",
     detail: !page
       ? "لا محتوى HTML لتحليله"
-      : `${page.words} كلمة · ${page.forms.length} نموذج${page.passwordInputs ? ` · ${page.passwordInputs} كلمة مرور` : ""}`,
+      : page.challengePage
+        ? "صفحة تحدٍّ أمني (WAF) — لم يُحلَّل المحتوى الحقيقي"
+        : `${page.words} كلمة · ${page.forms.length} نموذج${page.passwordInputs ? ` · ${page.passwordInputs} كلمة مرور` : ""}`,
   });
 
   const cloaking = evidence.cloaking;
@@ -1438,11 +1453,11 @@ function buildDetails(
       ).length ?? 0,
     hiddenIframes: page?.hiddenIframes ?? 0,
     externalScripts: page?.externalScripts.length ?? 0,
-    obfuscation: page?.obfuscation ?? [],
+    obfuscation: page?.challengePage ? [] : (page?.obfuscation ?? []),
     cloaking: evidence.cloaking?.result,
     cloakingDetail: evidence.cloaking?.detail,
-    securityHeaders: http?.securityHeaders ?? [],
-    headerGrade: http?.headerGrade,
+    securityHeaders: page?.challengePage ? [] : (http?.securityHeaders ?? []),
+    headerGrade: page?.challengePage ? undefined : http?.headerGrade,
     cookiesInsecure: http?.cookiesInsecure,
     canonicalDomain: page?.canonicalDomain,
     claimedBrand: page?.brandLabel,
@@ -1617,9 +1632,18 @@ export async function analyzeUrl(
     score = 35;
   }
 
+  const challengeOnly =
+    Boolean(evidence.page?.challengePage) &&
+    threatMax === 0 &&
+    collector.signals.length === 0;
+
   let verdict: Verdict;
 
-  if (evidenceCount === 0 && collector.signals.length === 0) {
+  if (challengeOnly) {
+    // لم نرَ الموقع الحقيقي؛ صفحة الحماية وحدها لا تكفي للحكم عليه.
+    score = 0;
+    verdict = "unknown";
+  } else if (evidenceCount === 0 && collector.signals.length === 0) {
     verdict = "unknown";
   } else if (score >= 70) {
     verdict = "high_risk";
@@ -1683,6 +1707,16 @@ export async function analyzeUrl(
     notes.push(
       "النتيجة تعني غياب مؤشرات خطر في الأدلة المتاحة، وليست ضمانًا للأمان.",
     );
+  }
+
+  if (evidence.page?.challengePage) {
+    collector.signals.push({
+      code: "waf_challenge",
+      category: "combo",
+      severity: "info",
+      weight: 0,
+      text: "الموقع رد بتحدٍّ أمني (WAF) ولم نتمكن من فحص الصفحة الحقيقية.",
+    });
   }
 
   const reasons = [...collector.signals]
