@@ -14,6 +14,34 @@ function translateAge(text: string): string {
     .replace(/(\d+)\s+سنة/g, "$1 an(s)");
 }
 
+function hasArabic(text: string): boolean {
+  return /[\u0600-\u06FF]/.test(text);
+}
+
+function extractDomainAge(text: string): string {
+  const match = text.match(/عمر النطاق\s+(.+?)(?:\s+فقط)?(?:[.،]|$)/);
+  return match ? translateAge(match[1].trim()) : "";
+}
+
+function frenchFallbackForCategory(category: ScanReason["category"]): string {
+  switch (category) {
+    case "threat":
+      return "Une source de menace signale ce domaine ou ce lien comme dangereux.";
+    case "identity":
+      return "Le lien ou le domaine présente une anomalie d'identité ou d'usurpation.";
+    case "infrastructure":
+      return "Le domaine présente un signal d'infrastructure à risque.";
+    case "content":
+      return "La page présente un contenu ou un formulaire à risque.";
+    case "transport":
+      return "La connexion ou les en-têtes de sécurité présentent une faiblesse.";
+    case "combo":
+      return "Plusieurs signaux à risque se combinent.";
+    default:
+      return "Un signal de risque a été détecté.";
+  }
+}
+
 function translateReasonText(reason: ScanReason): string {
   const { code, text } = reason;
 
@@ -30,9 +58,12 @@ function translateReasonText(reason: ScanReason): string {
     case "brand_compound":
       return "Le nom de l'entité revendiquée est imbriqué dans un nom de domaine plus long qui ne lui appartient pas.";
     case "brand_mismatch_form":
-      return "La page revendique une identité qui ne correspond pas au domaine, tout en demandant des données sensibles.";
     case "brand_mismatch":
+      if (text.includes("بيانات حساس") || text.includes("نموذج بيانات")) {
+        return "La page revendique une identité qui ne correspond pas au domaine, tout en demandant des données sensibles.";
+      }
       return "Le nom affiché sur la page diffère du domaine (possible nom commercial distinct ou usurpation).";
+    case "userinfo":
     case "url_userinfo":
       return "Le lien contient « @ » ou des identifiants avant le nom de domaine, une technique utilisée pour masquer la vraie destination.";
     case "nested_domain": {
@@ -42,25 +73,31 @@ function translateReasonText(reason: ScanReason): string {
       }
       return "Le nom d'hôte imbrique un autre nom de domaine avant le véritable domaine cible.";
     }
+    case "embedded_domain_path":
     case "embedded_path_domain": {
-      const m = text.match(/\(([^)]+)\).*?هو\s+([^\s.]+)/);
+      const m = text.match(/\(([^)]+)\).*?هو\s+([^\s؛،]+)\./);
       if (m) {
         return `Le chemin du lien inclut un autre domaine (${m[1]}) alors que le domaine réel est ${m[2]}.`;
       }
       return "Le chemin du lien contient un autre nom de domaine que la destination réelle.";
     }
+    case "bidi_control":
     case "unicode_bidi":
       return "Le nom de domaine contient des caractères de contrôle directionnel (RTL/LTR) permettant de masquer l'extension réelle.";
+    case "mixed_script":
     case "unicode_mixed_scripts":
       return "Le nom de domaine mélange plusieurs alphabets dans le même mot (attaque homographe visuelle).";
+    case "zero_width":
     case "unicode_invisible":
       return "Le nom de domaine contient des caractères invisibles de largeur nulle.";
     case "unusual_port": {
       const m = text.match(/\(([^)]+)\)/);
       return `Le lien utilise un port inhabituel (${m?.[1] ?? "non standard"}) au lieu des ports web 80/443.`;
     }
+    case "ip_literal":
     case "ip_host":
-      return "Le lien utilise directement une adresse IP au lieu d'un nom de domaine.";
+      return "Le lien utilise directement une adresse IP au lieu d'un nom de domaine, ce qui est rare pour les sites officiels.";
+    case "many_subdomains":
     case "deep_subdomains":
       return "Le nom d'hôte comporte un nombre élevé de sous-domaines imbriqués.";
     case "many_hyphens":
@@ -74,46 +111,75 @@ function translateReasonText(reason: ScanReason): string {
     case "credential_path":
       return "Le chemin du lien contient des mots-clés typiques de pages de connexion ou de vérification.";
     case "nxdomain":
-      return "Le domaine ne résout actuellement pas via DNS (inexistant, supprimé ou pas encore actif).";
+      return "Le domaine ne se résout pas actuellement via DNS (inexistant, supprimé ou pas encore actif).";
+    case "no_address":
     case "no_dns_ip":
       return "Aucune adresse IP trouvée pour ce domaine via DNS.";
-    case "age_very_new":
-    case "age_new":
-    case "age_recent":
-    case "age_under_year":
-    case "age_1_2y": {
-      const m = text.match(/عمر النطاق\s+([^.،]+)/);
-      const age = m ? translateAge(m[1]) : "";
-      if (code === "age_very_new") {
-        return `Domaine très récent (${age}) : l'un des signaux les plus fréquents des sites temporaires.`;
-      }
-      return `Ancienneté du domaine : ${age}.`;
+    case "domain_age_14":
+    case "age_very_new": {
+      const age = extractDomainAge(text);
+      return age
+        ? `Domaine très récent (${age}) : l'un des signaux les plus forts des sites temporaires.`
+        : "Domaine très récent : l'un des signaux les plus forts des sites temporaires.";
     }
+    case "domain_age_30":
+    case "age_new": {
+      const age = extractDomainAge(text);
+      return age
+        ? `Domaine récent (${age}) : prudence accrue.`
+        : "Domaine récent : prudence accrue.";
+    }
+    case "domain_age_90":
+    case "age_recent": {
+      const age = extractDomainAge(text);
+      return age
+        ? `Domaine encore récent (${age}).`
+        : "Domaine encore récent.";
+    }
+    case "domain_age_180":
+    case "age_under_year": {
+      const age = extractDomainAge(text);
+      return age ? `Domaine jeune (${age}).` : "Domaine jeune.";
+    }
+    case "domain_age_365":
+    case "age_1_2y": {
+      const age = extractDomainAge(text);
+      return age
+        ? `Domaine âgé de moins d'un an (${age}).`
+        : "Domaine âgé de moins d'un an.";
+    }
+    case "no_history":
     case "no_archive":
-      return "Aucun historique d'archivage web connu pour ce domaine.";
+      return "Aucun historique d'archivage web connu pour ce domaine ; il peut être récent ou inutilisé auparavant.";
     case "reregistered": {
       const m = text.match(/\(([^)]+)\)/);
       return `L'enregistrement actuel est bien plus récent que la première archive (${m ? translateAge(m[1]) : "récent"}) : le domaine a peut-être changé de propriétaire.`;
     }
     case "domain_expired":
       return "La date d'expiration du domaine est dépassée.";
+    case "domain_expiring":
     case "domain_expiring_soon": {
       const m = text.match(/خلال\s+(\d+)/);
       return `L'enregistrement du domaine expire dans ${m?.[1] ?? "peu de"} jours.`;
     }
+    case "domain_hold":
     case "rdap_hold": {
       const m = text.match(/\(([^)]+)\)/);
       return `Statut de registre critique ou suspendu (${m?.[1] ?? "hold"}).`;
     }
     case "no_mail_auth":
       return "Le domaine demande des données sensibles sans configuration e-mail ou authentification SPF/DMARC.";
+    case "no_https":
     case "plain_http":
       return "La page finale est servie en HTTP non chiffré.";
     case "tls_error": {
       const idx = text.indexOf(":");
       const detail = idx >= 0 ? text.slice(idx + 1).trim() : "";
+      const translated = translateTlsError(detail);
       return detail
-        ? `Échec de validation du certificat TLS : ${translateTlsError(detail)}`
+        ? `Échec de validation du certificat TLS : ${
+            hasArabic(translated) ? "erreur inconnue" : translated
+          }`
         : "Échec de validation du certificat TLS.";
     }
     case "insecure_cookies": {
@@ -124,14 +190,18 @@ function translateReasonText(reason: ScanReason): string {
       const m = text.match(/([A-F])\)/);
       return `En-têtes de sécurité HTTP faibles (note ${m?.[1] ?? "D/F"}).`;
     }
+    case "moderate_headers":
     case "medium_headers":
       return "En-têtes de sécurité HTTP moyens (note C).";
     case "cross_origin_password": {
       const m = text.match(/\(([^)]+)\)/);
-      return `Le formulaire de mot de passe envoie les données vers un autre domaine (${m?.[1] ?? "externe"}).`;
+      const target =
+        m?.[1] === "وجهة أخرى" ? "une autre destination" : m?.[1] ?? "externe";
+      return `Le formulaire de mot de passe envoie les données vers une destination hors du domaine (${target}).`;
     }
     case "password_form":
       return "La page contient un formulaire de saisie de mot de passe.";
+    case "insecure_password_form":
     case "http_password_form":
       return "Le formulaire de mot de passe transmet les données sur une connexion non chiffrée.";
     case "cross_origin_email":
@@ -142,22 +212,26 @@ function translateReasonText(reason: ScanReason): string {
       return "La page demande une phrase de récupération de portefeuille ou une clé privée — aucun site légitime ne doit l'exiger.";
     case "otp_form":
       return "La page demande un code de vérification (OTP) ou code de sécurité.";
+    case "hidden_iframe":
     case "hidden_iframes": {
       const m = text.match(/^(\d+)/);
       return `${m?.[1] ?? "Un ou plusieurs"} cadre(s) intégré(s) caché(s) (iframe) dans la page.`;
     }
     case "obfuscated_js": {
       const m = text.match(/\(([^)]+)\)/);
-      return `Code JavaScript obfusqué détecté sur la page (${m?.[1] ?? "obfuscation"}).`;
+      const techniques = m?.[1]?.replace(/،/g, ", ") ?? "obfuscation";
+      return `Code JavaScript obfusqué détecté sur la page (${techniques}).`;
     }
     case "meta_refresh_cross":
       return "La page redirige automatiquement vers un autre domaine via meta refresh.";
     case "js_redirect_cross":
       return "La page redirige vers un autre domaine via JavaScript.";
+    case "download_links":
     case "executable_downloads": {
       const m = text.match(/تعرض\s+(\d+)/);
       return `La page propose ${m?.[1] ?? "un ou plusieurs"} fichier(s) exécutable(s) ou archive(s) à télécharger.`;
     }
+    case "parked":
     case "parked_domain":
       return "La page ressemble à un domaine en parking ou proposé à la vente.";
     case "under_construction":
@@ -166,41 +240,68 @@ function translateReasonText(reason: ScanReason): string {
       const m = text.match(/\(([^)]+)\)/);
       return `Le lien canonique (canonical) pointe vers un autre domaine (${m?.[1] ?? "externe"}).`;
     }
+    case "no_trust_pages":
     case "missing_trust_pages":
       return "La page demande des données sensibles sans pages À propos, Confidentialité ou Contact.";
-    case "cloaking_password":
-      return "Le site affiche un formulaire de mot de passe différent selon le visiteur (cloaking).";
+    case "cloaking_password": {
+      const translated = translateCloakingDetail(text);
+      return translated && !hasArabic(translated)
+        ? translated
+        : "Le site affiche un formulaire de mot de passe différent selon le visiteur (cloaking).";
+    }
+    case "cloaking_bot_only":
     case "cloaking_evasive":
       return "Le site bloque le visiteur ordinaire mais autorise le robot d'indexation (comportement de cloaking).";
     case "cloaking_title":
       return "Le titre de la page change selon l'identité du visiteur (cloaking).";
-    case "cloaking_content":
-      return translateCloakingDetail(text) ?? "Le contenu varie fortement selon l'identité du visiteur.";
+    case "cloaking_content": {
+      const translated = translateCloakingDetail(text);
+      return translated && !hasArabic(translated)
+        ? translated
+        : "Le contenu varie fortement selon l'identité du visiteur.";
+    }
+    case "cloaking_blocked":
     case "bot_blocked_with_form":
       return "Le site bloque le robot d'exploration tout en affichant un formulaire de saisie à l'utilisateur.";
+    case "combo_nested_credentials":
     case "combo_nested_sensitive":
-      return "Combinaison critique : domaine imbriqué trompeur + formulaire sensible.";
+      return "Combinaison critique : domaine enregistré imbriqué dans le nom d'hôte + formulaire de données sensibles (usurpation composite).";
+    case "combo_bidi_credentials":
     case "combo_bidi_sensitive":
-      return "Combinaison critique : caractères de contrôle directionnel + formulaire sensible.";
+      return "Combinaison critique : caractères de contrôle directionnel + formulaire de données sensibles (dissimulation volontaire de la destination).";
+    case "combo_mixed_credentials":
     case "combo_homograph_sensitive":
-      return "Combinaison critique : mélange d'alphabets + formulaire sensible.";
+      return "Combinaison : mélange d'alphabets dans le domaine + formulaire de données sensibles (usurpation visuelle).";
+    case "combo_cloaking_credentials":
     case "combo_cloaking_sensitive":
-      return "Combinaison critique : dissimulation de contenu (cloaking) + formulaire sensible.";
+      return "Combinaison critique : contenu masqué selon le visiteur + formulaire de données sensibles.";
     case "combo_brand_password":
-      return "Usurpation probable : identité revendiquée incompatible avec le domaine + mot de passe demandé.";
+      return "Combinaison : nom d'organisme incompatible avec le domaine + formulaire de mot de passe.";
+    case "combo_new_credentials":
     case "combo_new_sensitive":
-      return "Domaine très récent associé à un formulaire de données sensibles.";
+      return "Combinaison : domaine très récent + formulaire de données sensibles.";
+    case "combo_hosting_new_credentials":
     case "combo_hosting_new_sensitive":
-      return "Hébergement cloud générique + domaine récent + formulaire sensible.";
+      return "Combinaison : hébergement cloud + domaine récent + formulaire de données.";
+    case "combo_parked_credentials":
     case "combo_parked_sensitive":
-      return "Page de parking associée à un formulaire de saisie.";
+      return "Combinaison : page en parking ou à vendre + formulaire de données.";
     case "critical_override": {
       const idx = text.indexOf(":");
       const rawReason = idx >= 0 ? text.slice(idx + 1).trim() : text;
-      return `Règle critique : ${translateCriticalReason(rawReason)}`;
+      const translated = translateCriticalReason(rawReason);
+      return hasArabic(translated)
+        ? "Règle critique : un signal de risque majeur a été détecté."
+        : `Règle critique : ${translated}`;
     }
     default:
-      return text;
+      if (!hasArabic(text)) return text;
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(
+          `[dir3] Missing French translation for scan reason code: ${code}`,
+        );
+      }
+      return frenchFallbackForCategory(reason.category);
   }
 }
 
@@ -226,6 +327,20 @@ function translateCriticalReason(reason: string): string {
       "Caractères de contrôle directionnel avec formulaire sensible.",
     "تمويه نموذج كلمة المرور حسب هوية الزائر.":
       "Dissimulation (cloaking) du formulaire de mot de passe selon le visiteur.",
+    "الرابط يحتوي على @ أو بيانات دخول قبل اسم النطاق، وهي حيلة لإخفاء الوجهة الحقيقية.":
+      "Le lien contient « @ » ou des identifiants avant le nom de domaine, une technique utilisée pour masquer la vraie destination.",
+    "اسم النطاق يحتوي على محارف تحكم باتجاه النص (RTL/LTR)، وهي طريقة لإخفاء الامتداد الحقيقي.":
+      "Le nom de domaine contient des caractères de contrôle directionnel (RTL/LTR) permettant de masquer l'extension réelle.",
+    "اسم النطاق يخلط أبجديات مختلفة داخل الكلمة نفسها، وهو أسلوب انتحال بصري (homograph).":
+      "Le nom de domaine mélange plusieurs alphabets dans le même mot (attaque homographe visuelle).",
+    "الرابط يستخدم عنوان IP بدل اسم نطاق، وهو نادر في المواقع الرسمية.":
+      "Le lien utilise directement une adresse IP au lieu d'un nom de domaine.",
+    "اسم النطاق يشبه اسم الجهة التي تعرّف بها الصفحة مع اختلاف بسيط (تشابه بصري).":
+      "Le nom de domaine ressemble à la marque revendiquée avec une légère altération (typosquatting).",
+    "اسم الجهة التي تعرّف بها الصفحة مدسوس داخل نطاق أطول غير مطابق.":
+      "Le nom de l'entité revendiquée est imbriqué dans un nom de domaine plus long qui ne lui appartient pas.",
+    "الصفحة تعرّف نفسها بجهة لا يطابق اسمها النطاق، ومعها نموذج بيانات حساس.":
+      "La page revendique une identité qui ne correspond pas au domaine, tout en demandant des données sensibles.",
   };
   return map[reason] ?? reason;
 }
@@ -261,7 +376,7 @@ function translateTrustReason(reason: string): string {
   if (reason === "لا تقارير تهديد حديثة في OTX.") {
     return "Aucun signalement récent de menace dans AlienVault OTX.";
   }
-  return reason;
+  return hasArabic(reason) ? "Signal de confiance." : reason;
 }
 
 function translateAction(action: string): string {
@@ -310,7 +425,9 @@ function translateAction(action: string): string {
   if (nestedMatch) {
     return `Rappel : le véritable domaine est ${nestedMatch[1]} ; tout ce qui précède n'est qu'un sous-domaine.`;
   }
-  return action;
+  return hasArabic(action)
+    ? "Consultez les recommandations de sécurité et évitez de saisir des données."
+    : action;
 }
 
 function translateNote(note: string): string {
@@ -357,7 +474,9 @@ function translateNote(note: string): string {
   if (nestedMatch) {
     return `Le domaine réel est ${nestedMatch[1]} ; ${nestedMatch[2]} n'est qu'un sous-domaine et non le propriétaire du site.`;
   }
-  return note;
+  return hasArabic(note)
+    ? "Information complémentaire indisponible en français."
+    : note;
 }
 
 function translateCloakingDetail(detail: string | undefined): string | undefined {
@@ -399,6 +518,15 @@ function translateCloakingDetail(detail: string | undefined): string | undefined
   return detail;
 }
 
+function translateCloakingDetailForDisplay(
+  detail: string | undefined,
+): string | undefined {
+  const translated = translateCloakingDetail(detail);
+  return translated && hasArabic(translated)
+    ? "Détail de comparaison indisponible en français."
+    : translated;
+}
+
 function translateTlsError(error: string): string {
   const exact: Record<string, string> = {
     "فشل اتصال HTTPS": "Échec de connexion HTTPS",
@@ -407,7 +535,26 @@ function translateTlsError(error: string): string {
     "شهادة TLS غير صالحة (HTTP 526)": "Certificat TLS invalide (HTTP 526)",
     "فشل مصافحة TLS (HTTP 525)": "Échec de négociation TLS (HTTP 525)",
   };
-  return exact[error] ?? error;
+  if (exact[error]) return exact[error];
+
+  if (error.startsWith("فشل التحقق من شهادة TLS:")) {
+    return `Échec de validation du certificat TLS : ${error
+      .replace("فشل التحقق من شهادة TLS:", "")
+      .trim()}`;
+  }
+  if (error.startsWith("شهادة TLS غير سليمة:")) {
+    return `Certificat TLS invalide : ${error
+      .replace("شهادة TLS غير سليمة:", "")
+      .trim()}`;
+  }
+
+  return error;
+}
+
+function translateTlsErrorForDisplay(error: string | undefined): string | undefined {
+  if (!error) return error;
+  const translated = translateTlsError(error);
+  return hasArabic(translated) ? "Erreur de connexion sécurisée." : translated;
 }
 
 function translateSourceLabel(name: string, currentLabel: string): string {
@@ -415,10 +562,14 @@ function translateSourceLabel(name: string, currentLabel: string): string {
     dns: "DNS en direct",
     rdap: "Registre (RDAP)",
     wayback: "Archives web",
+    archive: "Archives web",
     certspotter: "Transparence TLS",
+    certificates: "Transparence TLS",
     http: "Connexion en direct",
     html: "Analyse de page",
+    content: "Analyse de page",
     cloaking: "Comparaison robot",
+    google_sb: "Google Safe Browsing",
     google_transparency: "Google Safe Browsing",
     otx: "AlienVault OTX",
     urlhaus: "URLhaus",
@@ -434,7 +585,9 @@ function translateSourceLabel(name: string, currentLabel: string): string {
     "تحليل الصفحة": "Analyse de page",
     "مقارنة الزاحف": "Comparaison robot",
   };
-  return byLabel[currentLabel] ?? currentLabel;
+  const translated = byLabel[currentLabel];
+  if (translated) return translated;
+  return hasArabic(currentLabel) ? "Source externe" : currentLabel;
 }
 
 function translateSourceDetail(detail: string): string {
@@ -477,12 +630,48 @@ function translateSourceDetail(detail: string): string {
     "حلقة تحويلات": "Boucle de redirections",
     "عنوان تحويل غير صالح": "URL de redirection invalide",
     "لم نستلم استجابة": "Aucune réponse reçue",
+    "تحويلات ضارة": "Redirections malveillantes",
+    "تثبيت برمجيات": "Installation de logiciels",
+    "تصيّد": "Hameçonnage",
+    "استضافة برمجيات خبيثة": "Hébergement de logiciels malveillants",
+    "تنزيلات غير شائعة": "Téléchargements inhabituels",
+    "نشط": "actif",
+    "غير نشط": "inactif",
+    "تهديد معروف": "menace connue",
   };
 
   if (exact[detail]) return exact[detail];
 
-  let out = translateCloakingDetail(detail) ?? detail;
+  let out = detail;
+  const googleBase: Array<[string, string]> = [
+    ["الموقع مصنّف كموقع غير آمن.", "Site signalé comme dangereux."],
+    ["بعض صفحات الموقع مصنّفة غير آمنة.", "Certaines pages sont signalées dangereuses."],
+    ["الموقع يستضيف ملفات تنزيل غير شائعة.", "Le site héberge des téléchargements inhabituels."],
+    ["موقع كبير بمحتوى مختلط؛ لا حكم قاطع.", "Site à trafic mixte ; verdict non conclusif."],
+    ["لا محتوى غير آمن معروف.", "Aucun contenu dangereux connu."],
+  ];
+  for (const [arabic, french] of googleBase) {
+    if (out.startsWith(arabic)) {
+      out = french + out.slice(arabic.length);
+      break;
+    }
+  }
+  out = out
+    .replace(/ توجد إشارة تصيّد\./g, " Un signal d'hameçonnage est présent.")
+    .replace(/ توجد إشارة برمجيات خبيثة\./g, " Un signal de logiciel malveillant est présent.")
+    .replace(/ توجد تحويلات ضارة\./g, " Des redirections malveillantes sont présentes.")
+    .replace(/ توجد تنزيلات غير شائعة\./g, " Des téléchargements inhabituels sont présents.");
+
+  out = translateCloakingDetail(out) ?? out;
   out = translateTlsError(out);
+  out = out.replace(
+    /العمر\s+([^.·،]+)/g,
+    (_, age: string) => `Âge : ${translateAge(age.trim())}`,
+  );
+  out = out.replace(
+    /أول أرشفة\s+([^.·،]+)/g,
+    (_, age: string) => `1re archive : ${translateAge(age.trim())}`,
+  );
 
   if (/عنوان.*خادم أسماء/.test(out)) {
     const addr = out.match(/(\d+)\s+عنوان/)?.[1] ?? "0";
@@ -504,7 +693,12 @@ function translateSourceDetail(detail: string): string {
       : `${count} certificat(s)`;
   }
   if (out.startsWith("شهادة TLS غير سليمة:")) {
-    return `Certificat TLS invalide : ${translateTlsError(out.replace("شهادة TLS غير سليمة:", "").trim())}`;
+    const detail = translateTlsError(
+      out.replace("شهادة TLS غير سليمة:", "").trim(),
+    );
+    return `Certificat TLS invalide : ${
+      hasArabic(detail) ? "erreur inconnue" : detail
+    }`;
   }
   if (out.startsWith("HTTP ") && out.includes("تحويل")) {
     return out.replace(/(\d+)\s+تحويل/, "$1 redirection(s)");
@@ -517,14 +711,45 @@ function translateSourceDetail(detail: string): string {
   }
   if (out.includes("تقريرًا استخباراتيًا")) {
     const count = out.match(/^(\d+)/)?.[1] ?? "0";
-    const rest = out.includes(":") ? out.slice(out.indexOf(":") + 1).trim() : "";
+    const rest = out.includes(":")
+      ? out.slice(out.indexOf(":") + 1).trim().replace(/،/g, ", ")
+      : "";
     return `${count} rapport(s) OTX${rest ? ` : ${rest}` : ""}`;
+  }
+  if (out.includes("تقريرًا في OTX")) {
+    const count = out.match(/^(\d+)/)?.[1] ?? "0";
+    return `${count} rapport(s) OTX`;
   }
   if (out.includes("إشارة غير حاسمة في OTX")) {
     const count = out.match(/^(\d+)/)?.[1] ?? "0";
     return `${count} signalement(s) non conclusif(s) dans OTX`;
   }
-  return out;
+  if (out.startsWith("إدخال تاريخي غير مؤكد (")) {
+    const inner = out.replace(/^إدخال تاريخي غير مؤكد \(/, "").replace(/\)$/, "");
+    return `Entrée historique non confirmée (${translateSourceDetail(inner)})`;
+  }
+  if (out.startsWith("تحويل مرفوض:")) {
+    return `Redirection refusée : ${out.replace("تحويل مرفوض:", "").trim()}`;
+  }
+  const unsupportedPort = out.match(/^منفذ\s+(\S+)\s+غير مدعوم/);
+  if (unsupportedPort) {
+    return `Port ${unsupportedPort[1]} non pris en charge pour l'analyse en direct.`;
+  }
+  if (out.split(" · ").some((part) => /^(نشط|غير نشط|أضيف |آخر ظهور )/.test(part))) {
+    return out
+      .split(" · ")
+      .map((part) => {
+        if (part === "نشط") return "actif";
+        if (part === "غير نشط") return "inactif";
+        const added = part.match(/^أضيف\s+(.+)$/);
+        if (added) return `ajouté le ${added[1]}`;
+        const seen = part.match(/^آخر ظهور\s+(.+)$/);
+        if (seen) return `vu pour la dernière fois le ${seen[1]}`;
+        return part;
+      })
+      .join(" · ");
+  }
+  return hasArabic(out) ? "Détail indisponible en français." : out;
 }
 
 function translateSource(source: ScanSource): ScanSource {
@@ -536,13 +761,18 @@ function translateSource(source: ScanSource): ScanSource {
 }
 
 export function localizeScanResponse(result: ScanResponse, lang: Lang): ScanResponse {
+  if (result.localized === lang) {
+    return result;
+  }
+
   if (lang === "ar") {
-    return { ...result, lang: "ar" };
+    return { ...result, lang: "ar", localized: "ar" };
   }
 
   return {
     ...result,
     lang: "fr",
+    localized: "fr",
     reasons: result.reasons.map((reason) => ({
       ...reason,
       text: translateReasonText(reason),
@@ -560,10 +790,10 @@ export function localizeScanResponse(result: ScanResponse, lang: Lang): ScanResp
     },
     details: {
       ...result.details,
-      cloakingDetail: translateCloakingDetail(result.details.cloakingDetail),
-      tlsError: result.details.tlsError
-        ? translateTlsError(result.details.tlsError)
-        : undefined,
+      cloakingDetail: translateCloakingDetailForDisplay(
+        result.details.cloakingDetail,
+      ),
+      tlsError: translateTlsErrorForDisplay(result.details.tlsError),
     },
     disclaimer:
       "Dir3 analyse le site en direct (DNS, certificats, registre, contenu et sources publiques). Ce résultat est indicatif et ne garantit jamais une sécurité absolue.",

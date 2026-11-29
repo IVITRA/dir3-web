@@ -4,9 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/check-scan-i18n.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "check:i18n": "node scripts/check-scan-i18n.mjs",
     "dev:scan": "wrangler dev --config scan-worker/wrangler.jsonc",
     "deploy:scan": "wrangler deploy --config scan-worker/wrangler.jsonc"
   },

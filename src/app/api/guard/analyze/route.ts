@@ -26,6 +26,18 @@ const imagePattern = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$
 
 const noStore = { "Cache-Control": "no-store" };
 
+function arabicDominant(value: string): boolean {
+  const arabic = value.match(/[\u0600-\u06FF]/g)?.length ?? 0;
+  if (arabic === 0) return false;
+  const latin = value.match(/[A-Za-zÀ-ÿ]/g)?.length ?? 0;
+  return arabic >= Math.max(4, latin * 0.5);
+}
+
+function ensureFrench(value: string, lang: Lang, fallback: string): string {
+  if (lang !== "fr" || !value) return value;
+  return arabicDominant(value) ? fallback : value;
+}
+
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 12;
@@ -393,6 +405,21 @@ export async function POST(request: Request) {
       ok: true,
       analysis: {
         ...analysis.data,
+        sentence: ensureFrench(
+          analysis.data.sentence,
+          lang,
+          "Cette page présente des signes de tentative de fraude.",
+        ),
+        reason: ensureFrench(
+          analysis.data.reason,
+          lang,
+          "La capture présente des signes de tentative de fraude.",
+        ),
+        action: ensureFrench(
+          analysis.data.action,
+          lang,
+          "Ne saisissez aucune donnée et vérifiez l'organisme via son canal officiel.",
+        ),
         confidence: Math.round(analysis.data.confidence),
         source: "gemini",
       },

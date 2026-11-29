@@ -123,6 +123,8 @@ export interface TrustBreakdown {
 
 export interface ScanResponse {
   lang?: Lang;
+  /** Langue dans laquelle les textes générés ont déjà été traduits. */
+  localized?: Lang;
   verdict: Verdict;
   score: number;
   confidence: Confidence;
