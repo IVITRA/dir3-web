@@ -248,7 +248,7 @@ export async function POST(request: Request) {
 
   const generationConfig: Record<string, unknown> = {
     temperature: 0.1,
-    maxOutputTokens: 900,
+    maxOutputTokens: 450,
     responseMimeType: "application/json",
     responseSchema: {
       type: "OBJECT",
@@ -293,20 +293,36 @@ export async function POST(request: Request) {
     generationConfig,
   };
 
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
+  // نحاول مرتين: الأعطال العابرة من Gemini حدثت فعلًا وكانت تظهر
+  // للمستخدم كتعذّر تحقق. مهلة كل محاولة 12 ثانية لتبقى داخل حدود الدالة.
+  const callGemini = () =>
+    fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-goog-api-key": apiKey,
       },
       body: JSON.stringify(geminiBody),
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(12_000),
       cache: "no-store",
     });
-  } catch (error) {
-    console.error("guard_gemini_unreachable", error);
+
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const candidate = await callGemini();
+      response = candidate;
+      // 5xx و429 غالبًا عابرة؛ 4xx الأخرى لا تُعالج بإعادة المحاولة.
+      const retryable = candidate.status >= 500 || candidate.status === 429;
+      if (!retryable || attempt === 1) break;
+      console.warn("guard_gemini_retry", candidate.status);
+    } catch (error) {
+      console.warn("guard_gemini_unreachable", attempt, String(error));
+      if (attempt === 1) break;
+    }
+  }
+
+  if (!response) {
     return NextResponse.json(
       {
         error: "gemini_unavailable",

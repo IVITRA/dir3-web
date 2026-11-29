@@ -10,8 +10,10 @@ export interface CapturedFrame {
   signature: string;
 }
 
-const PREVIEW_MAX_WIDTH = 1280;
-const PREVIEW_JPEG_QUALITY = 0.72;
+// نسخة Gemini تُصغّر إلى 960px: سياق كافٍ للتحليل، وحمولة أصغر تعني
+// زمن رد أقل وتقلّبًا أقل في الشبكة.
+const PREVIEW_MAX_WIDTH = 960;
+const PREVIEW_JPEG_QUALITY = 0.62;
 // دقة أعلى للنص الصغير. الشاشات 4K تُصغّر إلى 3200px بدل 2400px.
 const OCR_MAX_WIDTH = 3200;
 const OCR_MIN_WIDTH = 1600;
