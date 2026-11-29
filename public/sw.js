@@ -1,4 +1,4 @@
-const CACHE = "dir3-v3";
+const CACHE = "dir3-v4";
 const PRECACHE = [
   "/",
   "/learn",
@@ -49,6 +49,10 @@ self.addEventListener("fetch", (event) => {
   if (isRsc) return;
 
   if (request.mode === "navigate") {
+    // لا نخزّن صفحات تحمل نص مشاركة أو رابطًا في العنوان،
+    // حتى لا يبقى محتوى الرسائل في كاش المتصفح.
+    if (url.search) return;
+
     event.respondWith(
       fetch(request)
         .then((response) => {

@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { ScanClient } from "@/components/scan/scan-client";
 import { pick } from "@/lib/i18n";
 import { getServerLang } from "@/lib/i18n-server";
+import { extractSharedUrl } from "@/lib/scan/share";
 
 export async function generateMetadata(): Promise<Metadata> {
   const lang = await getServerLang();
@@ -17,14 +18,34 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+function firstParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) return value[0] ?? "";
+  return typeof value === "string" ? value : "";
+}
+
 export default async function ScanPage({
   searchParams,
 }: {
-  searchParams: Promise<{ url?: string }>;
+  searchParams: Promise<{
+    url?: string | string[];
+    text?: string | string[];
+    title?: string | string[];
+  }>;
 }) {
   const lang = await getServerLang();
   const params = await searchParams;
-  const initialUrl = typeof params.url === "string" ? params.url.slice(0, 4096) : "";
+
+  const sharedUrl = firstParam(params.url);
+  const sharedText = firstParam(params.text);
+  const sharedTitle = firstParam(params.title);
+  const initialUrl =
+    extractSharedUrl({
+      url: sharedUrl,
+      text: sharedText,
+      title: sharedTitle,
+    }) ?? "";
+  const shareMissed =
+    !initialUrl && Boolean(sharedUrl || sharedText || sharedTitle);
 
   return (
     <>
@@ -53,7 +74,7 @@ export default async function ScanPage({
       </PageHeader>
 
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
-        <ScanClient initialUrl={initialUrl} />
+        <ScanClient initialUrl={initialUrl} shareMissed={shareMissed} />
       </div>
     </>
   );

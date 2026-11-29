@@ -73,7 +73,13 @@ function loadHistory(): HistoryItem[] {
   }
 }
 
-export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
+export function ScanClient({
+  initialUrl = "",
+  shareMissed = false,
+}: {
+  initialUrl?: string;
+  shareMissed?: boolean;
+}) {
   const { lang } = useLanguage();
   const [url, setUrl] = useState(initialUrl);
   const [loading, setLoading] = useState(false);
@@ -82,12 +88,28 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [showQr, setShowQr] = useState(false);
   const [copied, setCopied] = useState(false);
-  const autoScanned = useRef(false);
+  const autoScanned = useRef<string | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHistory(loadHistory());
   }, []);
+
+  useEffect(() => {
+    // ننظّف نص المشاركة والرابط من شريط العنوان بعد قراءتهما،
+    // حتى لا يبقى محتوى الرسالة في سجل المتصفح أو في رابط قابل للمشاركة.
+    if (!initialUrl && !shareMissed) return;
+
+    const current = new URL(window.location.href);
+    if (!current.search) return;
+
+    current.search = "";
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${current.pathname}${current.hash}`,
+    );
+  }, [initialUrl, shareMissed]);
 
   const persistHistory = (next: HistoryItem[]) => {
     setHistory(next);
@@ -165,8 +187,8 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
   };
 
   useEffect(() => {
-    if (!initialUrl || autoScanned.current) return;
-    autoScanned.current = true;
+    if (!initialUrl || autoScanned.current === initialUrl) return;
+    autoScanned.current = initialUrl;
     void runScan(initialUrl);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialUrl]);
@@ -220,6 +242,28 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
   return (
     <>
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        {shareMissed && (
+          <div className="mb-5 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <p className="font-bold">
+                {pick(
+                  lang,
+                  "Aucun lien détecté dans le partage",
+                  "لم نعثر على رابط في المحتوى المشارك",
+                )}
+              </p>
+              <p className="mt-1 leading-6">
+                {pick(
+                  lang,
+                  "Le texte partagé ne contenait pas de lien. Collez-le ci-dessous pour l'analyser.",
+                  "النص المشارك لا يحتوي على رابط. الصقه في الحقل أدناه لفحصه.",
+                )}
+              </p>
+            </div>
+          </div>
+        )}
+
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -251,6 +295,7 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
                 spellCheck={false}
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}
+                autoFocus={shareMissed}
                 aria-describedby="url-help"
                 placeholder="https://example.com"
                 className="h-14 w-full rounded-2xl border border-slate-300 bg-slate-50 pe-4 ps-11 text-left font-mono text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-100"
@@ -295,6 +340,14 @@ export function ScanClient({ initialUrl = "" }: { initialUrl?: string }) {
             {pick(lang, "Coller", "لصق")}
           </button>
         </div>
+
+        <p className="mt-3 text-[11px] leading-6 text-slate-500">
+          {pick(
+            lang,
+            "Astuce : installez Dir3, puis partagez un lien depuis WhatsApp, Telegram ou SMS pour l'analyser en un geste.",
+            "نصيحة: ثبّت دِرع، ثم شارك رابطًا من واتساب أو تيليجرام أو الرسائل لفحصه بضغطة واحدة.",
+          )}
+        </p>
 
         <p className="mt-4 flex items-start gap-2 text-[11px] leading-6 text-slate-500">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" />
