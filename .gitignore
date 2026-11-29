@@ -11,6 +11,9 @@
 # testing
 /coverage
 
+# tesseract node test cache (browser data lives in public/tessdata)
+/*.traineddata
+
 # next.js
 /.next/
 /out/

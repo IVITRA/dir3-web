@@ -1,23 +1,102 @@
 export interface CapturedFrame {
+  /** نسخة مضغوطة للمعاينة والإرسال إلى Gemini فقط. */
   dataUrl: string;
+  /** نسخة عالية الدقة، مُحسّنة للقراءة المحلية. لا تُرسل إلى الخادم. */
+  ocrCanvas: HTMLCanvasElement;
   width: number;
   height: number;
+  ocrWidth: number;
+  ocrHeight: number;
   signature: string;
 }
 
-const MAX_WIDTH = 1180;
-const JPEG_QUALITY = 0.72;
+const PREVIEW_MAX_WIDTH = 1280;
+const PREVIEW_JPEG_QUALITY = 0.72;
+// دقة أعلى للنص الصغير. الشاشات 4K تُصغّر إلى 3200px بدل 2400px.
+const OCR_MAX_WIDTH = 3200;
+const OCR_MIN_WIDTH = 1600;
+const OCR_MAX_SCALE = 2;
+// بصمة 64×64 ترى تغيّرات النص الصغير التي تفوت البصمة 16×16.
+const SIGNATURE_GRID = 64;
 
-function averageHash(source: HTMLCanvasElement): string {
-  const small = document.createElement("canvas");
-  small.width = 16;
-  small.height = 16;
+function createCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
 
-  const context = small.getContext("2d", { willReadFrequently: true });
-  if (!context) return "";
+function drawVideoFrame(
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+): HTMLCanvasElement {
+  const canvas = createCanvas(width, height);
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) throw new Error("تعذّر إنشاء سياق الرسم");
+
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(video, 0, 0, width, height);
+
+  return canvas;
+}
+
+function averageLuminance(source: HTMLCanvasElement): number {
+  const sample = createCanvas(16, 16);
+  const context = sample.getContext("2d", { willReadFrequently: true });
+  if (!context) return 255;
 
   context.drawImage(source, 0, 0, 16, 16);
   const pixels = context.getImageData(0, 0, 16, 16).data;
+  let total = 0;
+
+  for (let index = 0; index < pixels.length; index += 4) {
+    total +=
+      pixels[index] * 0.299 +
+      pixels[index + 1] * 0.587 +
+      pixels[index + 2] * 0.114;
+  }
+
+  return total / (pixels.length / 4);
+}
+
+/**
+ * تكبير النص الصغير، تحويله لتدرج رمادي، رفع التباين، وعكس الوضع الداكن.
+ * Tesseract نفسه يوصي برفع دقة الصورة قبل القراءة.
+ */
+function enhanceForOcr(source: HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = createCanvas(source.width, source.height);
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) return source;
+
+  const isDark = averageLuminance(source) < 105;
+
+  context.filter = `${isDark ? "invert(1) " : ""}grayscale(1) contrast(1.35)`;
+  context.drawImage(source, 0, 0);
+  context.filter = "none";
+
+  return canvas;
+}
+
+/**
+ * بصمة إدراكية على شبكة 64×64. النص الصغير يغيّر عدة خلايا،
+ * لذلك نستطيع التقاط ظهور رمز أو سطر قصير حتى لو بقيت معظم الشاشة ثابتة.
+ */
+function frameSignature(source: HTMLCanvasElement): string {
+  const small = createCanvas(SIGNATURE_GRID, SIGNATURE_GRID);
+  const context = small.getContext("2d", { willReadFrequently: true });
+  if (!context) return "";
+
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(source, 0, 0, SIGNATURE_GRID, SIGNATURE_GRID);
+  const pixels = context.getImageData(
+    0,
+    0,
+    SIGNATURE_GRID,
+    SIGNATURE_GRID,
+  ).data;
   const gray: number[] = [];
 
   for (let index = 0; index < pixels.length; index += 4) {
@@ -31,10 +110,10 @@ function averageHash(source: HTMLCanvasElement): string {
   const average = gray.reduce((sum, value) => sum + value, 0) / gray.length;
   let hash = "";
 
-  for (let index = 0; index < 64; index += 4) {
+  for (let index = 0; index < gray.length; index += 4) {
     let nibble = 0;
     for (let bit = 0; bit < 4; bit += 1) {
-      const sample = gray[(index + bit) * 4] ?? 0;
+      const sample = gray[index + bit] ?? 0;
       nibble = (nibble << 1) | (sample >= average ? 1 : 0);
     }
     hash += nibble.toString(16);
@@ -48,22 +127,46 @@ export function captureVideoFrame(
 ): CapturedFrame | null {
   if (!video.videoWidth || !video.videoHeight) return null;
 
-  const scale = Math.min(1, MAX_WIDTH / video.videoWidth);
-  const width = Math.max(1, Math.round(video.videoWidth * scale));
-  const height = Math.max(1, Math.round(video.videoHeight * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) return null;
-
   try {
-    context.drawImage(video, 0, 0, width, height);
-    const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
-    const signature = averageHash(canvas);
-    return { dataUrl, width, height, signature };
+    const previewScale = Math.min(1, PREVIEW_MAX_WIDTH / video.videoWidth);
+    const width = Math.max(1, Math.round(video.videoWidth * previewScale));
+    const height = Math.max(1, Math.round(video.videoHeight * previewScale));
+    const previewCanvas = drawVideoFrame(video, width, height);
+    const dataUrl = previewCanvas.toDataURL(
+      "image/jpeg",
+      PREVIEW_JPEG_QUALITY,
+    );
+
+    // النص الصغير يحتاج دقة أعلى من نسخة Gemini. نكبّر الشاشات الصغيرة
+    // حتى 3200px، ونُبقي الشاشات الكبيرة دون تصغير قاسٍ.
+    let ocrCanvas = previewCanvas;
+    let ocrWidth = width;
+    let ocrHeight = height;
+
+    try {
+      const ocrScale =
+        video.videoWidth < OCR_MIN_WIDTH
+          ? Math.min(OCR_MAX_SCALE, OCR_MAX_WIDTH / video.videoWidth)
+          : Math.min(1, OCR_MAX_WIDTH / video.videoWidth);
+      ocrWidth = Math.max(1, Math.round(video.videoWidth * ocrScale));
+      ocrHeight = Math.max(1, Math.round(video.videoHeight * ocrScale));
+      ocrCanvas = enhanceForOcr(drawVideoFrame(video, ocrWidth, ocrHeight));
+    } catch {
+      // إن فشل التحسين نستخدم نسخة المعاينة؛ الأفضل من فقدان اللقطة.
+      ocrCanvas = previewCanvas;
+      ocrWidth = width;
+      ocrHeight = height;
+    }
+
+    return {
+      dataUrl,
+      ocrCanvas,
+      width,
+      height,
+      ocrWidth,
+      ocrHeight,
+      signature: frameSignature(ocrCanvas),
+    };
   } catch {
     return null;
   }
@@ -72,13 +175,17 @@ export function captureVideoFrame(
 const NIBBLE_BITS = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
 
 export function signatureDistance(first: string, second: string): number {
-  if (!first || !second || first.length !== second.length) return 64;
+  if (!first || !second || first.length !== second.length) {
+    return Number.MAX_SAFE_INTEGER;
+  }
 
   let distance = 0;
   for (let index = 0; index < first.length; index += 1) {
     const a = Number.parseInt(first[index], 16);
     const b = Number.parseInt(second[index], 16);
-    if (Number.isNaN(a) || Number.isNaN(b)) return 64;
+    if (Number.isNaN(a) || Number.isNaN(b)) {
+      return Number.MAX_SAFE_INTEGER;
+    }
     distance += NIBBLE_BITS[a ^ b];
   }
 

@@ -3,12 +3,17 @@ export interface OcrProgress {
   progress: number;
 }
 
+export interface OcrResult {
+  text: string;
+  confidence: number;
+}
+
 type OcrWorker = {
   recognize(
-    image: string,
+    image: string | Blob | HTMLCanvasElement,
     options?: Record<string, unknown>,
     output?: Record<string, unknown>,
-  ): Promise<{ data: { text: string } }>;
+  ): Promise<{ data: { text: string; confidence?: number } }>;
   setParameters(params: Record<string, string>): Promise<unknown>;
   terminate(): Promise<unknown>;
 };
@@ -25,7 +30,13 @@ export function setOcrProgressListener(
 async function createOcrWorker(): Promise<OcrWorker> {
   const tesseract = await import("tesseract.js");
 
+  // نستخدم بيانات Tesseract الرسمية بنسخة best_int المحلية:
+  // دقة أعلى من النسخة السريعة، وحجم أقل من النسخة الكاملة.
+  // الملفات في public/tessdata ومصدرها حزم @tesseract.js-data الرسمية.
+  const langPath = new URL("/tessdata/", window.location.origin).toString();
+
   const worker = await tesseract.createWorker("ara+eng", tesseract.OEM.LSTM_ONLY, {
+    langPath,
     logger: (message) => {
       if (!progressListener) return;
       const stage = message.status === "recognizing text" ? "reading" : "loading";
@@ -35,6 +46,9 @@ async function createOcrWorker(): Promise<OcrWorker> {
 
   await worker.setParameters({
     preserve_interword_spaces: "1",
+    // الشاشات مليئة بنصوص متفرقة، وليس بفقرة واحدة.
+    tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT,
+    user_defined_dpi: "300",
   });
 
   progressListener?.({ stage: "ready", progress: 1 });
@@ -53,13 +67,32 @@ export async function warmupOcr(): Promise<void> {
   await workerPromise;
 }
 
-export async function recognizeFrame(dataUrl: string): Promise<string> {
+function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      // JPEG يقلل حجم النقل إلى عامل OCR مقارنة بـ PNG/base64،
+      // ويحافظ على وضوح النص عند جودة 92%.
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.92);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function recognizeFrame(
+  canvas: HTMLCanvasElement,
+): Promise<OcrResult> {
   await warmupOcr();
   const worker = await workerPromise;
-  if (!worker) return "";
+  if (!worker) return { text: "", confidence: 0 };
 
-  const result = await worker.recognize(dataUrl, {}, { text: true });
-  return result.data.text ?? "";
+  const blob = await canvasToBlob(canvas);
+  const result = await worker.recognize(blob ?? canvas, {}, { text: true });
+
+  return {
+    text: result.data.text ?? "",
+    confidence: result.data.confidence ?? 0,
+  };
 }
 
 export async function terminateOcr(): Promise<void> {

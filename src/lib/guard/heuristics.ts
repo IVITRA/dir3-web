@@ -29,6 +29,7 @@ const RULES: Rule[] = [
       "الرقم السري",
       "رمز OTP",
       "OTP",
+      "0tp",
       "enter the otp",
       "enter the code",
       "one-time password",
@@ -280,6 +281,175 @@ const CORE_CATEGORIES = new Set([
 const ARABIC_DIACRITICS = /[\u064B-\u065F\u0670]/g;
 const TATWEEL = /\u0640/g;
 
+/**
+ * نُطبّع الحروف العربية داخل تعبيرات القواعد أيضًا، لأن النص يمر عبر
+ * normalizeForMatch قبل المطابقة (ة → ه، أ → ا، ى → ي).
+ * لا نُحوّل الحروف اللاتينية إلى صغيرة هنا حتى لا نفسد رموزًا مثل \S.
+ */
+function normalizeArabicPattern(pattern: RegExp): RegExp {
+  const source = pattern.source
+    .replace(ARABIC_DIACRITICS, "")
+    .replace(TATWEEL, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه");
+
+  return new RegExp(source, pattern.flags);
+}
+
+interface PatternRule {
+  id: string;
+  category: string;
+  label: string;
+  phrase: string;
+  weight: number;
+  pattern: RegExp;
+}
+
+/**
+ * قواعد على مستوى الكلمة والرقم، وليس الجملة الكاملة.
+ * وجود كلمة وحدها لا يكفي؛ نبحث عن اقتران قريب بين كلمة حساسة ورقم/إجراء.
+ */
+const PATTERN_RULES: PatternRule[] = [
+  {
+    id: "otp_number",
+    category: "credential",
+    label: "رمز تحقق مع أرقام",
+    phrase: "رمز تحقق + أرقام",
+    weight: 18,
+    pattern: normalizeArabicPattern(
+      /(?:otp|0tp|one[-\s]?time|verification|security\s+code|رمز|كود|تحقق|تأكيد|تفعيل)[^\d]{0,40}\d{4,8}|\d{4,8}[^\d]{0,40}(?:otp|0tp|one[-\s]?time|verification|security\s+code|رمز|كود|تحقق|تأكيد|تفعيل)/i,
+    ),
+  },
+  {
+    id: "iban",
+    category: "sensitive",
+    label: "آيبان",
+    phrase: "آيبان سعودي",
+    weight: 18,
+    pattern: normalizeArabicPattern(/sa\d{22}/i),
+  },
+  {
+    id: "messaging_phone",
+    category: "contact",
+    label: "تواصل مع رقم",
+    phrase: "رقم واتساب/تلجرام",
+    weight: 8,
+    pattern: normalizeArabicPattern(
+      /(?:whatsapp|telegram|t\.me|wa\.me|واتساب|تلجرام|تليجرام)[^\d]{0,40}\+?\d[\d\s-]{7,14}\d/i,
+    ),
+  },
+  {
+    id: "prize_click",
+    category: "money",
+    label: "جائزة مع دعوة",
+    phrase: "جائزة + رابط/ضغط",
+    weight: 12,
+    pattern: normalizeArabicPattern(
+      /(?:prize|winner|جائزة|ربحت|فزت|مكافأة)[\s\S]{0,80}(?:click|اضغط|رابط|link|claim|استلم)/i,
+    ),
+  },
+  {
+    id: "delivery_payment",
+    category: "payment",
+    label: "شحنة مع دفع",
+    phrase: "شحنة + رسوم",
+    weight: 14,
+    pattern: normalizeArabicPattern(
+      /(?:package|parcel|delivery|شحنة|شحنتك|طرد|توصيل)[\s\S]{0,80}(?:fee|pay|رسوم|ادفع|دفع)/i,
+    ),
+  },
+  {
+    id: "account_verify",
+    category: "account_threat",
+    label: "تهديد حساب مع تحقق",
+    phrase: "حساب معلق + تحقق",
+    weight: 16,
+    pattern: normalizeArabicPattern(
+      /(?:account|حسابك)[\s\S]{0,40}(?:suspended|locked|معلق|موقوف|مجمد)[\s\S]{0,80}(?:verify|تحقق|otp|رمز|code)/i,
+    ),
+  },
+  {
+    id: "short_link",
+    category: "click",
+    label: "رابط مختصر",
+    phrase: "رابط مختصر",
+    weight: 4,
+    pattern: normalizeArabicPattern(
+      /(?:^|[^a-z0-9])(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|rb\.gy|shorturl\.at|t\.me|wa\.me)(?:[^a-z0-9]|$)/i,
+    ),
+  },
+];
+
+interface PatternMatch {
+  id: string;
+  category: string;
+  label: string;
+  phrase: string;
+  weight: number;
+  match: string;
+}
+
+function luhnValid(value: string): boolean {
+  let sum = 0;
+  let double = false;
+
+  for (let index = value.length - 1; index >= 0; index -= 1) {
+    let digit = Number(value[index]);
+    if (double) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    double = !double;
+  }
+
+  return sum % 10 === 0;
+}
+
+function collectPatternSignals(text: string): PatternMatch[] {
+  const matches: PatternMatch[] = [];
+  const seen = new Set<string>();
+
+  for (const rule of PATTERN_RULES) {
+    if (seen.has(rule.id)) continue;
+    const found = rule.pattern.exec(text);
+    if (!found) continue;
+    seen.add(rule.id);
+    matches.push({
+      id: rule.id,
+      category: rule.category,
+      label: rule.label,
+      phrase: rule.phrase,
+      weight: rule.weight,
+      match: found[0].replace(/\s+/g, " ").trim().slice(0, 180),
+    });
+  }
+
+  const hasCardContext = /(?:card|بطاق|بطاقتك|cvv|cvc|visa|mastercard)/i.test(
+    text,
+  );
+  const cardCandidates = text.match(/\d(?:[ -]?\d){12,18}/g) ?? [];
+
+  for (const candidate of cardCandidates) {
+    const digits = candidate.replace(/\D/g, "");
+    if (digits.length < 13 || digits.length > 19) continue;
+    if (!luhnValid(digits)) continue;
+
+    matches.push({
+      id: "card_number",
+      category: hasCardContext ? "credential" : "payment",
+      label: hasCardContext ? "بطاقة مع رقم صالح" : "رقم يشبه بطاقة",
+      phrase: hasCardContext ? "رقم بطاقة صالح" : "رقم طويل",
+      weight: hasCardContext ? 16 : 6,
+      match: candidate.replace(/\s+/g, " ").trim(),
+    });
+    break;
+  }
+
+  return matches;
+}
+
 export function normalizeForMatch(value: string): string {
   return value
     .replace(ARABIC_DIACRITICS, "")
@@ -327,15 +497,15 @@ function pickSentence(text: string, signals: GuardSignal[]): string {
   const lines = splitLines(text);
   if (lines.length === 0) return "";
 
-  const phrases = signals.map((signal) => signal.phrase);
   let best = "";
   let bestScore = -1;
 
   for (const line of lines) {
     const normalized = normalizeForMatch(line);
     let score = 0;
-    for (const phrase of phrases) {
-      if (containsTerm(normalized, phrase)) score += 1;
+    for (const signal of signals) {
+      const needle = signal.match ?? signal.phrase;
+      if (containsTerm(normalized, needle)) score += signal.weight;
     }
     if (score > bestScore || (score === bestScore && line.length > best.length)) {
       best = line;
@@ -347,8 +517,12 @@ function pickSentence(text: string, signals: GuardSignal[]): string {
   return best.length > 240 ? `${best.slice(0, 237)}…` : best;
 }
 
-export function analyzeLocally(rawText: string): GuardLocalResult {
+export function analyzeLocally(
+  rawText: string,
+  ocrConfidence = 100,
+): GuardLocalResult {
   const text = rawText.trim();
+  const confidence = Math.max(0, Math.min(100, ocrConfidence));
   if (text.length < 4) {
     return {
       score: 0,
@@ -389,6 +563,22 @@ export function analyzeLocally(rawText: string): GuardLocalResult {
     }
   }
 
+  const patternMatches = collectPatternSignals(normalized);
+  for (const match of patternMatches) {
+    categories.add(match.category);
+    if (match.id === "prize_click") categories.add("click");
+    if (match.id === "delivery_payment") categories.add("delivery");
+    if (match.id === "account_verify") categories.add("credential");
+
+    score += match.weight;
+    signals.push({
+      category: match.label,
+      phrase: match.phrase,
+      weight: match.weight,
+      match: match.match,
+    });
+  }
+
   const has = (category: string) => categories.has(category);
 
   if (has("account_threat") && has("credential")) {
@@ -407,11 +597,17 @@ export function analyzeLocally(rawText: string): GuardLocalResult {
   }
   if (has("money") && has("contact") && has("click")) {
     score += 10;
+  } else if (has("money") && has("click")) {
+    score += 6;
   }
   if (has("credential") && has("sensitive") && has("urgency")) {
     score += 8;
   }
 
+  // ثقة OCR المنخفضة تعني نصًا مشوّهًا غالبًا؛ نخفّض الوزن بدل تجاهله كليًا.
+  const confidenceFactor =
+    confidence >= 60 ? 1 : Math.max(0.55, confidence / 60);
+  score = Math.round(score * confidenceFactor);
   score = Math.min(score, 100);
 
   const coreCount = [...categories].filter((category) =>
@@ -426,14 +622,22 @@ export function analyzeLocally(rawText: string): GuardLocalResult {
     (has("sensitive") && has("urgency")) ||
     (has("threat") && has("urgency"));
 
+  const hasOtpNumber = patternMatches.some(
+    (match) => match.id === "otp_number",
+  );
+  const confidentEnough = confidence >= 30;
+
   const shouldEscalate =
-    (score >= 35 && hasScamShape) || (coreCount >= 2 && score >= 28);
+    confidentEnough &&
+    (hasOtpNumber ||
+      (score >= 35 && hasScamShape) ||
+      (coreCount >= 2 && score >= 28));
 
   return {
     score,
     signals,
     sentence: pickSentence(text, signals),
     shouldEscalate,
-    strong: score >= 55,
+    strong: confidentEnough && score >= 55,
   };
 }

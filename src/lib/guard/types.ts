@@ -6,6 +6,8 @@ export interface GuardSignal {
   category: string;
   phrase: string;
   weight: number;
+  /** النص الفعلي الذي طابق القاعدة، ويُستخدم لاختيار الجملة المعروضة. */
+  match?: string;
 }
 
 export interface GuardLocalResult {

@@ -123,6 +123,13 @@ function formatTime(value: number): string {
   }
 }
 
+function formatInterval(seconds: number): string {
+  if (seconds === 0.5) return "نصف ثانية";
+  if (seconds === 1) return "ثانية واحدة";
+  if (seconds === 2) return "ثانيتين";
+  return `${seconds} ثوانٍ`;
+}
+
 export function GuardClient() {
   const [status, setStatus] = useState<GuardStatus>("idle");
   const [consent, setConsent] = useState(false);
@@ -133,8 +140,10 @@ export function GuardClient() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [ocrStage, setOcrStage] = useState<OcrStage>("idle");
   const [ocrProgress, setOcrProgress] = useState(0);
+  const [ocrSize, setOcrSize] = useState<string | null>(null);
+  const [ocrConfidence, setOcrConfidence] = useState(0);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [intervalSec, setIntervalSec] = useState(5);
+  const [intervalSec, setIntervalSec] = useState(1);
   const [sensitivity, setSensitivity] = useState<"balanced" | "strict">(
     "balanced",
   );
@@ -515,17 +524,25 @@ export function GuardClient() {
 
     let cancelled = false;
     let timer: number | undefined;
+    let tickStartedAt = 0;
 
-    const schedule = (delay = intervalSec * 1000) => {
+    const schedule = (delay?: number) => {
       if (cancelled) return;
+      // نحسب الانتظار من بداية الدورة، حتى لا يتحول الفاصل إلى
+      // (زمن OCR + الفاصل) عند اختيار نصف ثانية أو ثانية.
+      const wait =
+        delay ??
+        Math.max(0, intervalSec * 1000 - (performance.now() - tickStartedAt));
       timer = window.setTimeout(() => {
         void tick();
-      }, delay);
+      }, wait);
     };
 
     const tick = async () => {
+      tickStartedAt = performance.now();
+
       if (cancelled || busyRef.current) {
-        schedule(1_000);
+        schedule(250);
         return;
       }
 
@@ -534,7 +551,7 @@ export function GuardClient() {
       try {
         const video = videoRef.current;
         if (!video || video.readyState < 2 || video.videoWidth === 0) {
-          schedule(1_500);
+          schedule(500);
           return;
         }
 
@@ -553,6 +570,7 @@ export function GuardClient() {
         }
 
         lastSignatureRef.current = frame.signature;
+        setOcrSize(`${frame.ocrWidth}×${frame.ocrHeight}`);
         setStats((previous) => ({
           ...previous,
           frames: previous.frames + 1,
@@ -562,9 +580,14 @@ export function GuardClient() {
         setOcrProgress(0);
 
         let text = "";
+        let confidence = 0;
         try {
-          text = await recognizeFrame(frame.dataUrl);
+          const ocr = await recognizeFrame(frame.ocrCanvas);
+          text = ocr.text;
+          confidence = ocr.confidence;
         } catch {
+          // نعيد البصمة حتى تُعاد المحاولة على نفس الشاشة بدل تخطيها.
+          lastSignatureRef.current = null;
           if (!cancelled) {
             setOcrStage("error");
             setNotice(
@@ -579,8 +602,9 @@ export function GuardClient() {
 
         setOcrStage("ready");
         setOcrProgress(1);
+        setOcrConfidence(Math.round(confidence));
 
-        const local = analyzeLocally(text);
+        const local = analyzeLocally(text, confidence);
         const shouldCheck =
           local.shouldEscalate ||
           (sensitivity === "strict" && local.score >= 20 && local.signals.length > 0);
@@ -769,7 +793,7 @@ export function GuardClient() {
       });
     };
 
-    schedule(700);
+    schedule(400);
 
     return () => {
       cancelled = true;
@@ -960,7 +984,7 @@ export function GuardClient() {
                   </button>
                   <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
                     <Clock className="h-3.5 w-3.5" />
-                    فحص كل {intervalSec} ثوانٍ
+                    فحص كل {formatInterval(intervalSec)}
                   </span>
                 </div>
 
@@ -971,6 +995,8 @@ export function GuardClient() {
                     {ocrStage === "loading" && ocrProgress > 0
                       ? ` ${Math.round(ocrProgress * 100)}%`
                       : ""}
+                    {ocrSize ? ` · ${ocrSize}` : ""}
+                    {ocrConfidence > 0 ? ` · دقة ${ocrConfidence}%` : ""}
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1">
                     <Bell className="h-3.5 w-3.5" />
@@ -1023,10 +1049,16 @@ export function GuardClient() {
                     onChange={(event) => setIntervalSec(Number(event.target.value))}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-brand-500"
                   >
-                    <option value={3}>كل 3 ثوانٍ (أكثر استهلاكًا)</option>
-                    <option value={5}>كل 5 ثوانٍ (موصى به)</option>
-                    <option value={8}>كل 8 ثوانٍ (أقل استهلاكًا)</option>
+                    <option value={0.5}>كل نصف ثانية (أقصى تركيز)</option>
+                    <option value={1}>كل ثانية (موصى به)</option>
+                    <option value={2}>كل ثانيتين</option>
+                    <option value={5}>كل 5 ثوانٍ (أقل استهلاكًا)</option>
+                    <option value={8}>كل 8 ثوانٍ (توفير)</option>
                   </select>
+                  <span className="mt-1.5 block text-[10px] font-normal leading-5 text-slate-500">
+                    نصف/ثانية قد تستهلك المعالج. نلتقط نسخة OCR حتى 3200px
+                    للخطوط الصغيرة، ونرسل نسخة مضغوطة فقط عند الاشتباه.
+                  </span>
                 </label>
 
                 <div>
@@ -1206,6 +1238,7 @@ export function GuardClient() {
 
       {activeAlert && (
         <AlertOverlay
+          key={activeAlert.id}
           alert={activeAlert}
           onStop={stopGuard}
           onDismiss={dismissAlert}
