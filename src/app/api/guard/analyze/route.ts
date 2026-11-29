@@ -251,10 +251,18 @@ export async function POST(request: Request) {
     );
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model,
-  )}:generateContent`;
+  const primaryModel = process.env.GEMINI_MODEL?.trim() || "gemini-3-flash-preview";
+  // نموذج بديل عند انشغال الأساسي (503) أو سقوطه من الحساب (404): بدون هذا
+  // البديل يظهر للمستخدم خطأ بدل تحليل، وهو أسوأ من تأخير ثانيتين.
+  const fallbackModels = (process.env.GEMINI_MODEL_FALLBACKS ?? "gemini-3.5-flash")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const models = [...new Set([primaryModel, ...fallbackModels])];
+  const endpointFor = (name: string) =>
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      name,
+    )}:generateContent`;
 
   const generationConfig: Record<string, unknown> = {
     temperature: 0.1,
@@ -274,7 +282,7 @@ export async function POST(request: Request) {
     },
   };
 
-  if (model.includes("2.5") || model.includes("3")) {
+  if (models.every((name) => name.includes("2.5") || name.includes("3"))) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
@@ -303,10 +311,10 @@ export async function POST(request: Request) {
     generationConfig,
   };
 
-  // ثلاث محاولات بمهلة 8 ثوانٍ: أكثر الردود تصل في 1–3 ثوانٍ، أما الرد
-  // المعلّق فيُقطع سريعًا بدل أن يستهلك 25 ثانية ويظهر كتعذّر تحقق.
-  const callGemini = () =>
-    fetch(endpoint, {
+  // مهلة 8 ثوانٍ لكل نموذج: أكثر الردود تصل في 1–4 ثوانٍ، أما الرد المعلّق
+  // فيُقطع سريعًا. عند 503/404 ننتقل للنموذج التالي بدل إظهار خطأ للمستخدم.
+  const callGemini = (name: string) =>
+    fetch(endpointFor(name), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -318,17 +326,19 @@ export async function POST(request: Request) {
     });
 
   let response: Response | null = null;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (const name of models) {
     try {
-      const candidate = await callGemini();
+      const candidate = await callGemini(name);
+      if (candidate.ok || candidate.status === 429) {
+        response = candidate;
+        break;
+      }
+      // 429 حدّ حصة على مستوى المفتاح: النموذج الآخر لن ينجح.
+      console.warn("guard_gemini_model_failed", name, candidate.status);
       response = candidate;
-      // 5xx عابرة فعلًا. أما 429 فحدّ حصة دقيقة، وإعادته الفورية
-      // تستهلك الحصة مرتين دون فائدة.
-      if (candidate.status < 500 || attempt === 2) break;
-      console.warn("guard_gemini_retry", candidate.status);
     } catch (error) {
-      console.warn("guard_gemini_unreachable", attempt, String(error));
-      if (attempt === 2) break;
+      response = null;
+      console.warn("guard_gemini_unreachable", name, String(error));
     }
   }
 
