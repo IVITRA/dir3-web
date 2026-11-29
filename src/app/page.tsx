@@ -163,7 +163,7 @@ export default async function HomePage() {
               {pick(lang, "Avant de cliquer…", "قبل ما تضغط…")}
               <br />
               <span className="bg-gradient-to-r from-brand-700 to-brand-500 bg-clip-text text-transparent">
-                {pick(lang, "Vérifiez avec Dir3.", "افحص مع دِرع.")}
+                {pick(lang, "Vérifiez avec Bouclier.", "افحص مع دِرع.")}
               </span>
             </h1>
 
