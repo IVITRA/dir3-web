@@ -487,7 +487,7 @@ const KEEP_LATIN = new Set([
   "API",
   "PDF",
   "QR",
-  "DIR3",
+  "BOUCLIER",
 ]);
 
 function isLexiconWord(value: string): boolean {

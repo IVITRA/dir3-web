@@ -17,7 +17,7 @@ export function Logo({
     return (
       <Image
         src="/brand/logo.png"
-        alt={isFr ? "Dir3 — دِرع" : "دِرع — Dir3"}
+        alt={isFr ? "Bouclier — دِرع" : "دِرع — Bouclier"}
         width={121}
         height={219}
         className="h-24 w-auto"
@@ -40,7 +40,7 @@ export function Logo({
         </span>
         {!compact && (
           <span className="mt-1 hidden text-[10px] font-semibold tracking-[0.2em] text-slate-400 sm:block">
-            {isFr ? "دِرع · BOUCLIER" : "DIR3"}
+            {isFr ? "دِرع · BOUCLIER" : "BOUCLIER"}
           </span>
         )}
       </span>
