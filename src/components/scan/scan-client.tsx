@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Clipboard,
   History,
@@ -81,6 +82,7 @@ export function ScanClient({
   shareMissed?: boolean;
 }) {
   const { lang } = useLanguage();
+  const router = useRouter();
   const [url, setUrl] = useState(initialUrl);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +92,7 @@ export function ScanClient({
   const [showQr, setShowQr] = useState(false);
   const [copied, setCopied] = useState(false);
   const autoScanned = useRef<string | null>(null);
+  const langRescan = useRef<string | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -99,18 +102,14 @@ export function ScanClient({
   useEffect(() => {
     // ننظّف نص المشاركة والرابط من شريط العنوان بعد قراءتهما،
     // حتى لا يبقى محتوى الرسالة في سجل المتصفح أو في رابط قابل للمشاركة.
+    // نستخدم router.replace حتى يبقى عنوان Next نظيفًا أيضًا بعد تبديل اللغة.
     if (!initialUrl && !shareMissed) return;
 
     const current = new URL(window.location.href);
     if (!current.search) return;
 
-    current.search = "";
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `${current.pathname}${current.hash}`,
-    );
-  }, [initialUrl, shareMissed]);
+    router.replace(`${current.pathname}${current.hash}`, { scroll: false });
+  }, [initialUrl, shareMissed, router]);
 
   const persistHistory = (next: HistoryItem[]) => {
     setHistory(next);
@@ -194,6 +193,19 @@ export function ScanClient({
     void runScan(initialUrl);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialUrl]);
+
+  // نتيجة الفحص تصل مترجمة من الخادم، لذلك بعد تبديل اللغة نعيد الفحص
+  // باللغة الجديدة بدل عرض نص بلغة سابقة.
+  useEffect(() => {
+    if (!result || loading || !scannedUrl) return;
+    if (result.lang === lang) return;
+
+    const key = `${lang}:${scannedUrl}`;
+    if (langRescan.current === key) return;
+    langRescan.current = key;
+    void runScan(scannedUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang, result, loading, scannedUrl]);
 
   const pasteFromClipboard = async () => {
     try {
