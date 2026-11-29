@@ -113,13 +113,13 @@ const els = {
 };
 
 const state = {
-  lang: "ar",
+  lang: "fr",
   settings: null,
   busy: false,
 };
 
 function t(key, ...args) {
-  const value = I18N[state.lang]?.[key] ?? I18N.ar[key] ?? key;
+  const value = I18N.fr[key] ?? key;
   return typeof value === "function" ? value(...args) : value;
 }
 
@@ -130,8 +130,8 @@ function setStatus(message, kind = "") {
 }
 
 function applyI18n() {
-  document.documentElement.lang = state.lang;
-  document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+  document.documentElement.lang = "fr";
+  document.documentElement.dir = "ltr";
   document.title = t("docTitle");
 
   for (const element of document.querySelectorAll("[data-i18n]")) {
@@ -139,12 +139,6 @@ function applyI18n() {
   }
   for (const element of document.querySelectorAll("[data-i18n-placeholder]")) {
     element.placeholder = t(element.dataset.i18nPlaceholder);
-  }
-  for (const button of document.querySelectorAll("[data-lang]")) {
-    button.setAttribute(
-      "aria-pressed",
-      button.dataset.lang === state.lang ? "true" : "false",
-    );
   }
 }
 
@@ -207,14 +201,7 @@ function send(message, timeoutMs = 12000) {
 
 async function load() {
   setStatus("");
-  try {
-    const stored = await chrome.storage.local.get("lang");
-    if (stored.lang === "fr" || stored.lang === "ar") {
-      state.lang = stored.lang;
-    }
-  } catch {
-    // اللغة الافتراضية.
-  }
+  state.lang = "fr";
   applyI18n();
 
   try {
@@ -226,10 +213,8 @@ async function load() {
         failMode: response.settings?.failMode ?? "ask",
         allowlist: Array.isArray(response.allowlist) ? response.allowlist : [],
       };
-      if (response.lang === "ar" || response.lang === "fr") {
-        state.lang = response.lang;
-        applyI18n();
-      }
+      state.lang = "fr";
+      applyI18n();
     }
   } catch {
     state.settings = {
@@ -314,10 +299,8 @@ async function reset() {
     failMode: response.settings?.failMode ?? "ask",
     allowlist: Array.isArray(response.allowlist) ? response.allowlist : [],
   };
-  if (response.lang === "ar" || response.lang === "fr") {
-    state.lang = response.lang;
-    applyI18n();
-  }
+  state.lang = "fr";
+  applyI18n();
   renderSettings();
   setStatus(t("resetDone"), "success");
 }

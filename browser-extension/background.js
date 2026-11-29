@@ -1,14 +1,14 @@
 /**
- * دِرع — Background Service Worker
+ * Bouclier — Background Service Worker
  *
- * التدفق:
- * 1. قاعدة DNR تحوّل كل تنقّل GET رئيسي إلى gate.html قبل وصوله للشبكة.
- * 2. onBeforeNavigate يحفظ الرابط الأصلي مؤقتًا في storage.session.
- * 3. صفحة البوابة تطلب الفحص من الخلفية، ثم تفتح الرابط عبر قاعدة allow
- *    مؤقتة لهذا التبويب فقط، أو تعرض شاشة حظر.
+ * Le flux :
+ * 1. La règle DNR redirige chaque navigation GET principale vers gate.html avant qu'elle n'atteigne le réseau.
+ * 2. onBeforeNavigate enregistre l'URL originale temporairement dans storage.session.
+ * 3. La page du portail demande l'analyse à l'arrière-plan, puis ouvre le lien via une règle allow
+ *    temporaire pour cet onglet seulement, ou affiche un écran de blocage.
  *
- * لا نحفظ عنوان URL كاملًا بشكل دائم: pending وذاكرة الفحص في session
- * فقط، وذاكرة الفحص تحتفظ بأسماء المضيفين لا بالمسارات أو المعاملات.
+ * Nous n'enregistrons pas l'URL complète de façon permanente : pending et le cache d'analyse sont en session
+ * seulement, et le cache d'analyse conserve les noms d'hôtes, pas les chemins ni les paramètres.
  */
 
 import {
@@ -47,6 +47,14 @@ const PENDING_TTL_MS = 2 * 60 * 1000;
 const APPROVED_TTL_MS = 15 * 60 * 1000;
 const SCAN_TIMEOUT_MS = 26_000;
 
+let setupDone = false;
+
+async function ensureSetup() {
+  if (setupDone) return;
+  setupDone = true;
+  await setup();
+}
+
 const gateUrl = chrome.runtime.getURL("gate.html");
 
 // ---------------------------------------------------------------------------
@@ -57,7 +65,7 @@ async function getSettings() {
   const stored = await chrome.storage.local.get(["settings", "lang"]);
   return {
     ...normalizeSettings(stored.settings),
-    lang: stored.lang === "fr" ? "fr" : "ar",
+    lang: "fr",
   };
 }
 
@@ -75,8 +83,8 @@ async function ensureDefaults() {
   if (!stored.settings || typeof stored.settings !== "object") {
     updates.settings = DEFAULT_SETTINGS;
   }
-  if (stored.lang !== "ar" && stored.lang !== "fr") {
-    updates.lang = "ar";
+  if (stored.lang !== "fr") {
+    updates.lang = "fr";
   }
   if (Object.keys(updates).length > 0) {
     await chrome.storage.local.set(updates);
@@ -88,7 +96,7 @@ async function saveSettings(raw, lang) {
   const incoming = raw && typeof raw === "object" ? raw : {};
   const settings = normalizeSettings({ ...current, ...incoming });
   const updates = { settings };
-  if (lang === "ar" || lang === "fr") updates.lang = lang;
+  if (lang === "fr") updates.lang = "fr";
   await chrome.storage.local.set(updates);
   const saved = await getSettings();
   await syncDynamicRules(saved);
@@ -168,7 +176,7 @@ function createMenu(props) {
   });
 }
 
-async function syncContextMenus(lang = "ar") {
+async function syncContextMenus(lang = "fr") {
   const ar = lang !== "fr";
   try {
     await removeAllMenus();
@@ -598,7 +606,7 @@ async function refreshBadgeForTab(tabId, url) {
 
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0) return;
-  void handleBeforeNavigate(details);
+  void ensureSetup().then(() => void handleBeforeNavigate(details));
 });
 
 async function handleBeforeNavigate(details) {
@@ -635,7 +643,7 @@ async function handleBeforeNavigate(details) {
         ? details.transitionQualifiers.slice(0, 8)
         : [],
     });
-    await setBadge(tabId, "scan", settings.lang === "fr" ? "Bouclier — vérification…" : "دِرع — جارٍ التحقق…");
+    await setBadge(tabId, "scan", "Bouclier — vérification…");
   } catch (error) {
     console.error("dir3_before_navigate", error?.message ?? error);
   }
@@ -643,7 +651,7 @@ async function handleBeforeNavigate(details) {
 
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId !== 0) return;
-  void handleCommitted(details);
+  void ensureSetup().then(() => void handleCommitted(details));
 });
 
 async function handleCommitted(details) {
@@ -934,6 +942,7 @@ async function handleRecheckTab(message) {
 }
 
 async function handleMessage(message, sender) {
+  await ensureSetup();
   if (sender?.id !== chrome.runtime.id) {
     return { ok: false, code: "forbidden" };
   }
@@ -974,7 +983,7 @@ async function handleMessage(message, sender) {
       };
     }
     case "reset_settings": {
-      const saved = await saveSettings(DEFAULT_SETTINGS, "ar");
+      const saved = await saveSettings(DEFAULT_SETTINGS, "fr");
       return {
         ok: true,
         settings: publicSettings(saved),
@@ -1041,15 +1050,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
     );
   }
   if (changes.lang) {
-    const lang = changes.lang.newValue === "fr" ? "fr" : "ar";
-    syncContextMenus(lang).catch((error) =>
+    syncContextMenus("fr").catch((error) =>
       console.error("dir3_settings_menus", error?.message ?? error),
     );
   }
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === "dir3-open-link" && isHttpUrl(info.linkUrl)) {
+  void ensureSetup().then(() => {
+    if (info.menuItemId === "dir3-open-link" && isHttpUrl(info.linkUrl)) {
     chrome.tabs.create({ url: info.linkUrl }).catch((error) =>
       console.error("dir3_menu_open", error?.message ?? error),
     );

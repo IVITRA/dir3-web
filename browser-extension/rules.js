@@ -282,30 +282,30 @@ export function decisionFor(result, settings) {
   }
 }
 
-export function verdictLabel(verdict, lang = "ar") {
+export function verdictLabel(verdict, lang = "fr") {
   const labels = {
-    ar: {
-      high_risk: "خطر مرتفع",
-      suspicious: "مشبوه",
-      no_indicators: "لم نجد مؤشرات خطر",
-      unknown: "تعذّر التحقق",
-    },
     fr: {
       high_risk: "Risque élevé",
       suspicious: "Suspect",
       no_indicators: "Aucun indicateur de risque",
       unknown: "Vérification impossible",
     },
+    ar: {
+      high_risk: "خطر مرتفع",
+      suspicious: "مشبوه",
+      no_indicators: "لم نجد مؤشرات خطر",
+      unknown: "تعذّر التحقق",
+    },
   };
-  return labels[lang]?.[verdict] ?? labels.ar.unknown;
+  return labels.fr[verdict] ?? labels.fr.unknown;
 }
 
-export function confidenceLabel(confidence, lang = "ar") {
+export function confidenceLabel(confidence, lang = "fr") {
   const labels = {
-    ar: { high: "ثقة عالية", medium: "ثقة متوسطة", low: "ثقة منخفضة" },
     fr: { high: "Confiance élevée", medium: "Confiance moyenne", low: "Confiance faible" },
+    ar: { high: "ثقة عالية", medium: "ثقة متوسطة", low: "ثقة منخفضة" },
   };
-  return labels[lang]?.[confidence] ?? "";
+  return labels.fr[confidence] ?? "";
 }
 
 export function cacheTtl(verdict, scope = "url") {

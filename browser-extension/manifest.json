@@ -3,7 +3,7 @@
   "name": "BOUCLIER",
   "short_name": "BOUCLIER",
   "version": "2.0.0",
-  "description": "افحص كل موقع قبل فتحه مع دِرع. حماية تلقائية من التصيّد والروابط المشبوهة، بواجهة عربية وفرنسية.",
+  "description": "Vérifiez chaque site avant de l'ouvrir avec Bouclier. Protection automatique contre l'hameçonnage et les liens suspects, interface toujours en français.",
   "minimum_chrome_version": "120",
   "permissions": [
     "declarativeNetRequest",

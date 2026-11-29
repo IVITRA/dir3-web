@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="fr" dir="ltr">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>دِرع — التحقق قبل الفتح</title>
+  <title>Bouclier — Vérification avant ouverture</title>
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="gate.css">
 </head>
@@ -12,19 +12,15 @@
     <header class="gate-header">
       <div class="brand">
         <img src="icons/icon-48.png" alt="" class="brand-mark" width="36" height="36">
-        <span class="brand-name" id="brandName">دِرع</span>
-      </div>
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
-        <button type="button" data-lang="fr" aria-pressed="false">Français</button>
+        <span class="brand-name" id="brandName">Bouclier</span>
       </div>
     </header>
 
     <section class="gate-card card" aria-live="polite">
       <div class="status-icon" id="statusIcon" aria-hidden="true">…</div>
-      <p class="eyebrow" id="eyebrow">فحص أمان</p>
-      <h1 id="title">نتحقق من الرابط قبل فتحه…</h1>
-      <p class="subtitle" id="subtitle">قد يستغرق الفحص بضع ثوانٍ. لا تُدخل أي بيانات حتى يكتمل.</p>
+      <p class="eyebrow" id="eyebrow">Contrôle de sécurité</p>
+      <h1 id="title">Nous vérifions le lien avant de l'ouvrir…</h1>
+      <p class="subtitle" id="subtitle">La vérification peut prendre quelques secondes. Ne saisissez aucune donnée avant la fin.</p>
 
       <div class="host-strip" id="hostStrip" hidden>
         <span class="host" id="host"></span>
@@ -43,7 +39,7 @@
       </div>
 
       <div class="reasons" id="reasons" hidden>
-        <h2 id="reasonsTitle">أهم المؤشرات</h2>
+        <h2 id="reasonsTitle">Principaux signaux</h2>
         <ul id="reasonsList"></ul>
       </div>
 
@@ -54,8 +50,8 @@
     </section>
 
     <footer class="gate-footer">
-      <p id="privacyNote">دِرع لا يحفظ عنوان URL الكامل. تُحفظ الحالة مؤقتًا في جلسة المتصفح فقط.</p>
-      <p class="tiny" id="brandFooter">حماية من التصيّد والاحتيال</p>
+      <p id="privacyNote">Bouclier ne conserve pas l'URL complète. L'état est stocké temporairement dans la session du navigateur.</p>
+      <p class="tiny" id="brandFooter">Protection contre l'hameçonnage et les arnaques</p>
     </footer>
   </main>
 

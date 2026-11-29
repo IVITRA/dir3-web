@@ -105,7 +105,7 @@ const els = {
 };
 
 const state = {
-  lang: "ar",
+  lang: "fr",
   settings: {
     protectionEnabled: true,
     blockSuspicious: true,
@@ -121,7 +121,7 @@ const state = {
 };
 
 function t(key, ...args) {
-  const value = I18N[state.lang]?.[key] ?? I18N.ar[key] ?? key;
+  const value = I18N.fr[key] ?? key;
   return typeof value === "function" ? value(...args) : value;
 }
 
@@ -145,7 +145,7 @@ function setChip(element, verdict) {
 function formatTime(iso) {
   if (!iso) return "";
   try {
-    return new Intl.DateTimeFormat(state.lang === "fr" ? "fr-FR" : "ar", {
+    return new Intl.DateTimeFormat("fr-FR", {
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(iso));
@@ -367,8 +367,8 @@ async function runScan(url, target) {
 }
 
 function applyI18n() {
-  document.documentElement.lang = state.lang;
-  document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+  document.documentElement.lang = "fr";
+  document.documentElement.dir = "ltr";
   document.title = t("docTitle");
 
   for (const element of document.querySelectorAll("[data-i18n]")) {
@@ -378,13 +378,6 @@ function applyI18n() {
   for (const element of document.querySelectorAll("[data-i18n-placeholder]")) {
     element.placeholder = t(element.dataset.i18nPlaceholder);
   }
-  for (const button of document.querySelectorAll("[data-lang]")) {
-    button.setAttribute(
-      "aria-pressed",
-      button.dataset.lang === state.lang ? "true" : "false",
-    );
-  }
-
   renderProtection();
   renderTabStatus();
 }
@@ -397,9 +390,10 @@ async function loadSettings() {
       state.allowlist = Array.isArray(response.allowlist)
         ? response.allowlist
         : [];
-      if (response.lang === "ar" || response.lang === "fr") {
-        state.lang = response.lang;
-      }
+    if (response.lang === "ar" || response.lang === "fr") {
+      state.lang = "fr";
+      applyI18n();
+    }
       applyI18n();
     }
   } catch {
@@ -421,23 +415,8 @@ async function loadTab() {
     return;
   }
 
-  try {
-    const response = await send(
-      { type: "tab_status", tabId: state.tab.id },
-      8000,
-    );
-    if (response?.ok) {
-      state.tabStatus = response;
-      if (typeof response.protectionEnabled === "boolean") {
-        state.settings.protectionEnabled = response.protectionEnabled;
-      }
-    }
-  } catch {
-    state.tabStatus = null;
-  }
-
   renderProtection();
-  renderTabStatus();
+  void runScan(state.tab.url, "tab");
 }
 
 async function setLang(lang) {
@@ -547,14 +526,7 @@ function bind() {
 
 async function init() {
   bind();
-  try {
-    const stored = await chrome.storage.local.get("lang");
-    if (stored.lang === "fr" || stored.lang === "ar") {
-      state.lang = stored.lang;
-    }
-  } catch {
-    // اللغة الافتراضية.
-  }
+  state.lang = "fr";
   applyI18n();
   await loadSettings();
   await loadTab();

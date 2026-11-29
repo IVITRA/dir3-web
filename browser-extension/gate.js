@@ -145,7 +145,7 @@ const els = {
 };
 
 const state = {
-  lang: "ar",
+  lang: "fr",
   settings: {
     protectionEnabled: true,
     blockSuspicious: true,
@@ -165,7 +165,7 @@ const state = {
 };
 
 function t(key, ...args) {
-  const value = I18N[state.lang]?.[key] ?? I18N.ar[key] ?? key;
+  const value = I18N.fr[key] ?? key;
   return typeof value === "function" ? value(...args) : value;
 }
 
@@ -415,14 +415,8 @@ function render() {
 }
 
 function applyLang() {
-  document.documentElement.lang = state.lang;
-  document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
-  for (const button of document.querySelectorAll("[data-lang]")) {
-    button.setAttribute(
-      "aria-pressed",
-      button.dataset.lang === state.lang ? "true" : "false",
-    );
-  }
+  document.documentElement.lang = "fr";
+  document.documentElement.dir = "ltr";
   render();
 }
 
@@ -718,12 +712,16 @@ async function init() {
     if (!response?.ok) {
       setPhase("error");
       state.errorCode = response?.code || "ready";
+      state.errorMessage =
+        response?.code === "timeout"
+          ? t("errorTimeout")
+          : "Le service de fond ne répond pas. Rechargez l'extension.";
       render();
       return;
     }
 
     state.settings = response.settings ?? state.settings;
-    state.lang = response.lang === "fr" ? "fr" : "ar";
+    state.lang = "fr";
     applyLang();
 
     if (!response.pending) {
