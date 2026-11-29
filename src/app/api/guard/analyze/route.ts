@@ -312,9 +312,9 @@ export async function POST(request: Request) {
     try {
       const candidate = await callGemini();
       response = candidate;
-      // 5xx و429 غالبًا عابرة؛ 4xx الأخرى لا تُعالج بإعادة المحاولة.
-      const retryable = candidate.status >= 500 || candidate.status === 429;
-      if (!retryable || attempt === 1) break;
+      // 5xx عابرة فعلًا. أما 429 فحدّ حصة دقيقة، وإعادته الفورية
+      // تستهلك الحصة مرتين دون فائدة.
+      if (candidate.status < 500 || attempt === 1) break;
       console.warn("guard_gemini_retry", candidate.status);
     } catch (error) {
       console.warn("guard_gemini_unreachable", attempt, String(error));
