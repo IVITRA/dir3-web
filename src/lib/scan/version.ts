@@ -8,4 +8,4 @@
  *
  * ارفع الرقم مع كل تغيير في منطق التقييم أو الإشارات.
  */
-export const ENGINE_VERSION = "2026.11.29.1";
+export const ENGINE_VERSION = "2026.11.29.2";

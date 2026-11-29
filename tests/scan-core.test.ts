@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { extractSharedUrl } from "../src/lib/scan/share";
 import { findNestedDomain, isPrivateHost, normalizeInput } from "../src/lib/scan/net";
 import { analyzeHtml } from "../src/lib/scan/html";
+import { detectBrandLookalike } from "../src/lib/scan/brand-watch";
 import { detectPressurePhrases } from "../src/lib/scan/arabic-pressure";
 
 /**
@@ -80,6 +81,48 @@ describe("detectPressurePhrases", () => {
       0,
     );
     expect(detectPressurePhrases("")).toHaveLength(0);
+  });
+});
+
+describe("detectBrandLookalike", () => {
+  it("يكشف حرفًا محذوفًا وحرفًا مكررًا في اسم علامة معروفة", () => {
+    const match = detectBrandLookalike("facboook.com");
+
+    expect(match?.brand).toBe("Facebook");
+    expect(match?.kind).toBe("typosquat");
+  });
+
+  it("يكشف الاستبدال البصري بالأرقام", () => {
+    expect(detectBrandLookalike("faceb00k.com")?.kind).toBe("typosquat");
+  });
+
+  it("يكشف العلامة داخل نطاق فرعي لا تملكه", () => {
+    expect(detectBrandLookalike("facebook.evil.xyz")?.kind).toBe("subdomain");
+  });
+
+  it("يكشف إضافة كلمة تسجيل الدخول إلى العلامة", () => {
+    expect(detectBrandLookalike("facebook-login.xyz")?.kind).toBe("compound");
+  });
+
+  it("لا يرفع الخطر على النطاق الرسمي أو نطاقاته الفرعية", () => {
+    expect(detectBrandLookalike("facebook.com")).toBeNull();
+    expect(detectBrandLookalike("www.facebook.com")).toBeNull();
+    expect(detectBrandLookalike("m.facebook.com")).toBeNull();
+    expect(detectBrandLookalike("google.com")).toBeNull();
+  });
+
+  it("يترك النطاق المدسوس لإشارة findNestedDomain", () => {
+    expect(
+      detectBrandLookalike("stc.com.sa.verify-login.xyz"),
+    ).toBeNull();
+  });
+
+  it("لا يرفع الخطر على نطاق عادي أو كلمة مركبة غير حساسة", () => {
+    expect(detectBrandLookalike("example.com")).toBeNull();
+    expect(detectBrandLookalike("apple-pie.com")).toBeNull();
+    expect(detectBrandLookalike("amazon-tours.com")).toBeNull();
+    expect(detectBrandLookalike("afternoon.com")).toBeNull();
+    expect(detectBrandLookalike("goggle.com")).toBeNull();
   });
 });
 

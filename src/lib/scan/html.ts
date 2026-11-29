@@ -6,6 +6,7 @@ import {
   levenshtein,
   normalizeBrand,
 } from "./net";
+import { COMPOUND_WORDS } from "./compound-words";
 
 export type FormActionKind =
   | "same"
@@ -331,41 +332,6 @@ function isGenericBrand(value: string): boolean {
 
   return false;
 }
-
-const COMPOUND_WORDS = new Set([
-  "login",
-  "signin",
-  "secure",
-  "security",
-  "verify",
-  "verification",
-  "account",
-  "accounts",
-  "update",
-  "auth",
-  "support",
-  "wallet",
-  "billing",
-  "invoice",
-  "confirm",
-  "unlock",
-  "reset",
-  "recovery",
-  "help",
-  "customer",
-  "access",
-  "sso",
-  "id",
-  "identity",
-  "official",
-  "portal",
-  "service",
-  "services",
-  "signup",
-  "register",
-  "payment",
-  "password",
-]);
 
 function compareBrand(brand: string, domain: string): BrandMatch {
   const brandNorm = normalizeBrand(brand);

@@ -63,6 +63,13 @@ function translateReasonText(reason: ScanReason): string {
         return "La page revendique une identité qui ne correspond pas au domaine, tout en demandant des données sensibles.";
       }
       return "Le nom affiché sur la page diffère du domaine (possible nom commercial distinct ou usurpation).";
+    case "brand_lookalike": {
+      const brand = text.match(/«([^»]+)»/)?.[1] ?? "";
+      const official = text.match(/\(([^)]+)\)/)?.[1] ?? "";
+      return `Le nom de domaine évoque la marque « ${brand} » sans être son domaine officiel${
+        official ? ` (${official})` : ""
+      } — usurpation probable.`;
+    }
     case "userinfo":
     case "url_userinfo":
       return "Le lien contient « @ » ou des identifiants avant le nom de domaine, une technique utilisée pour masquer la vraie destination.";
@@ -281,6 +288,10 @@ function translateReasonText(reason: ScanReason): string {
       return "Combinaison critique : contenu masqué selon le visiteur + formulaire de données sensibles.";
     case "combo_brand_password":
       return "Combinaison : nom d'organisme incompatible avec le domaine + formulaire de mot de passe.";
+    case "combo_lookalike_password": {
+      const brand = text.match(/«([^»]+)»/)?.[1] ?? "";
+      return `Combinaison : domaine évoquant la marque « ${brand} » + formulaire de mot de passe.`;
+    }
     case "combo_new_credentials":
     case "combo_new_sensitive":
       return "Combinaison : domaine très récent + formulaire de données sensibles.";
@@ -310,6 +321,13 @@ function translateReasonText(reason: ScanReason): string {
 }
 
 function translateCriticalReason(reason: string): string {
+  const lookalike = reason.match(
+    /^نطاق يوحي بعلامة «(.+?)» مع نموذج كلمة مرور\.$/,
+  );
+  if (lookalike) {
+    return `Domaine évoquant la marque « ${lookalike[1]} » avec formulaire de mot de passe.`;
+  }
+
   const map: Record<string, string> = {
     "مصدر تهديد موثوق يصنّف النطاق أو الرابط كخطر.":
       "Une source de menace fiable classe ce domaine ou lien comme dangereux.",
@@ -426,6 +444,13 @@ function translateAction(action: string): string {
   };
 
   if (exact[action]) return exact[action];
+
+  const lookalikeMatch = action.match(
+    /^النطاق يوحي بعلامة «(.+?)» وليس نطاقها الرسمي \((.+?)\)؛/,
+  );
+  if (lookalikeMatch) {
+    return `Le domaine évoque la marque « ${lookalikeMatch[1]} » et n'est pas son domaine officiel (${lookalikeMatch[2]}) ; saisissez l'adresse officielle vous-même.`;
+  }
 
   const nestedMatch = action.match(/^تذكّر:\s*النطاق الحقيقي هو\s+([^\s،]+)،/);
   if (nestedMatch) {

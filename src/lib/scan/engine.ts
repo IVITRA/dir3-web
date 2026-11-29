@@ -8,6 +8,7 @@ import {
   type NormalizedInput,
 } from "./net";
 import { collectLiveEvidence, type LiveEvidence } from "./live";
+import { detectBrandLookalike, type BrandLookalike } from "./brand-watch";
 import { ScanInputError } from "./errors";
 import { localizeScanResponse } from "./localize";
 import { detectPressurePhrases } from "./arabic-pressure";
@@ -218,7 +219,11 @@ function brandSeverity(match: BrandMatch, hasCredentials: boolean): {
 function collectUrlSignals(
   input: NormalizedInput,
   collector: Collector,
-): { nested?: string; unicode: ReturnType<typeof analyzeUnicodeHost> } {
+): {
+  nested?: string;
+  unicode: ReturnType<typeof analyzeUnicodeHost>;
+  lookalike?: BrandLookalike;
+} {
   const { url, host, domain, normalized } = input;
 
   if (url.username || url.password) {
@@ -282,6 +287,24 @@ function collectUrlSignals(
       "high",
       18,
       "اسم النطاق يحتوي على محارف غير مرئية بعرض صفري.",
+    );
+  }
+
+  const lookalike = detectBrandLookalike(host);
+  if (lookalike) {
+    const weight =
+      lookalike.kind === "typosquat"
+        ? 30
+        : lookalike.kind === "subdomain"
+          ? 28
+          : 26;
+
+    collector.add(
+      "brand_lookalike",
+      "identity",
+      "high",
+      weight,
+      `اسم النطاق يوحي بعلامة «${lookalike.brand}» دون أن يكون نطاقها الرسمي (${lookalike.official}).`,
     );
   }
 
@@ -364,7 +387,7 @@ function collectUrlSignals(
     );
   }
 
-  return { nested: nested ?? undefined, unicode };
+  return { nested: nested ?? undefined, unicode, lookalike: lookalike ?? undefined };
 }
 
 function collectInfrastructureSignals(
@@ -873,6 +896,7 @@ function collectCombos(
     age: EffectiveAge;
     hasCredentials: boolean;
     passwordForm: boolean;
+    lookalike?: BrandLookalike;
   },
 ): void {
   const cloakingDifferent = evidence.cloaking?.result === "different";
@@ -929,6 +953,20 @@ function collectCombos(
       "high",
       22,
       "اسم جهة لا يطابق النطاق + نموذج كلمة مرور.",
+    );
+  }
+
+  const pageBrandMismatch = page
+    ? ["mismatch", "typosquat", "compound"].includes(page.brandMatch)
+    : false;
+
+  if (context.lookalike && context.passwordForm && !pageBrandMismatch) {
+    collector.add(
+      "combo_lookalike_password",
+      "combo",
+      "critical",
+      32,
+      `اسم النطاق يوحي بعلامة «${context.lookalike.brand}» + نموذج كلمة مرور.`,
     );
   }
 
@@ -1058,6 +1096,7 @@ function criticalFloor(
     passwordForm: boolean;
     threatMax: number;
     signals: ScanReason[];
+    lookalike?: BrandLookalike;
   },
 ): { floor: number; reason?: string } {
   const page = evidence.page;
@@ -1100,6 +1139,13 @@ function criticalFloor(
       return {
         floor: 88,
         reason: "طلب عبارة استرداد المحفظة أو المفتاح الخاص.",
+      };
+    }
+
+    if (context.lookalike && context.passwordForm) {
+      return {
+        floor: 82,
+        reason: `نطاق يوحي بعلامة «${context.lookalike.brand}» مع نموذج كلمة مرور.`,
       };
     }
 
@@ -1168,6 +1214,7 @@ function buildActions(
   nested: string | undefined,
   nestedDomain: string | undefined,
   hasCredentials: boolean,
+  lookalike?: BrandLookalike,
 ): string[] {
   const actions: string[] = [];
 
@@ -1227,6 +1274,12 @@ function buildActions(
 
   if (page?.parked) {
     actions.push("الصفحة تبدو نطاقًا معروضًا للبيع أو غير مستخدم؛ لا تدخل بيانات.");
+  }
+
+  if (lookalike) {
+    actions.push(
+      `النطاق يوحي بعلامة «${lookalike.brand}» وليس نطاقها الرسمي (${lookalike.official})؛ اكتب العنوان الرسمي بنفسك.`,
+    );
   }
 
   if (!hasCredentials && verdict === "no_indicators") {
@@ -1565,6 +1618,7 @@ export async function analyzeUrl(
 
   const originalSignals = collectUrlSignals(input, collector);
   const nested = originalSignals.nested ?? finalSignals?.nested;
+  const lookalike = originalSignals.lookalike ?? finalSignals?.lookalike;
   const nestedDomain = originalSignals.nested
     ? input.domain
     : finalSignals?.nested
@@ -1609,6 +1663,7 @@ export async function analyzeUrl(
     age,
     hasCredentials,
     passwordForm: (evidence.page?.passwordInputs ?? 0) > 0,
+    lookalike,
   });
 
   const threatMax = evidence.threats.reduce(
@@ -1631,6 +1686,7 @@ export async function analyzeUrl(
     passwordForm: (evidence.page?.passwordInputs ?? 0) > 0,
     threatMax,
     signals: collector.signals,
+    lookalike,
   });
 
   if (floor.floor > score) {
@@ -1766,6 +1822,7 @@ export async function analyzeUrl(
       nested,
       nestedDomain,
       hasCredentials,
+      lookalike,
     ),
     lessonId: pickLesson(verdict, evidence, nested),
     sources: buildSources(evidence, age, collector),
