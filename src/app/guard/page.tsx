@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: pick(lang, "Protection d'écran", "حماية الشاشة"),
     description: pick(
       lang,
-      "Partagez une fenêtre avec Dir3 : lecture locale du texte, vérification contextuelle via Gemini sur suspicion et alerte rouge immédiate.",
+      "Partagez une fenêtre avec Bouclier : lecture locale du texte, vérification contextuelle via Gemini sur suspicion et alerte rouge immédiate.",
       "شارك شاشتك مع دِرع: فحص محلي للنص، ثم تحقق من السياق عبر Gemini، وتنبيه أحمر فوري عند الاشتباه في احتيال.",
     ),
   };
@@ -23,7 +23,7 @@ export default async function GuardPage() {
     <>
       <PageHeader
         eyebrow={pick(lang, "Bêta · Exécution dans le navigateur", "ميزة تجريبية · تعمل في المتصفح")}
-        title={pick(lang, "Dir3 veille avec vous", "دِرع يشاهد معك")}
+        title={pick(lang, "Bouclier veille avec vous", "دِرع يشاهد معك")}
         description={pick(
           lang,
           "Partagez une fenêtre ou un écran. Le texte est lu localement lors des changements, et seules les captures suspectes sont vérifiées par Gemini pour déclencher une alerte visuelle et sonore.",

@@ -141,7 +141,7 @@ export default async function LessonPage({
           <p className="mt-1.5 text-xs leading-6 text-slate-600">
             {pick(
               lang,
-              "Analysez un lien reçu récemment sans l'ouvrir : collez-le d'abord dans Dir3.",
+              "Analysez un lien reçu récemment sans l'ouvrir : collez-le d'abord dans Bouclier.",
               "افحص رابطًا وصلك مؤخرًا. لا تفتحه — الصقه في دِرع أولًا.",
             )}
           </p>

@@ -803,7 +803,7 @@ export function localizeScanResponse(result: ScanResponse, lang: Lang): ScanResp
       tlsError: translateTlsErrorForDisplay(result.details.tlsError),
     },
     disclaimer:
-      "Dir3 analyse le site en direct (DNS, certificats, registre, contenu et sources publiques). Ce résultat est indicatif et ne garantit jamais une sécurité absolue.",
+      "Bouclier analyse le site en direct (DNS, certificats, registre, contenu et sources publiques). Ce résultat est indicatif et ne garantit jamais une sécurité absolue.",
   };
 }
 

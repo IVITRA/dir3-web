@@ -267,7 +267,7 @@ export function GuardClient() {
 
       try {
         const notification = new Notification(
-          pick(lang, "Dir3 : Stop ! Risque d'arnaque", "دِرع: توقف! احتمال احتيال"),
+          pick(lang, "Bouclier : Stop ! Risque d'arnaque", "دِرع: توقف! احتمال احتيال"),
           {
             body:
               risk.sentence ||
@@ -721,8 +721,8 @@ export function GuardClient() {
               note: pick(
                 lang,
                 ownSite === "overlay"
-                  ? "Alerte de Dir3 elle-même : ignorée sans envoi à Gemini."
-                  : "Capture de la page Dir3 elle-même : ignorée sans envoi à Gemini.",
+                  ? "Alerte de Bouclier lui-même : ignorée sans envoi à Gemini."
+                  : "Capture de la page Bouclier elle-même : ignorée sans envoi à Gemini.",
                 ownSite === "overlay"
                   ? "لقطة تعرض تنبيه دِرع نفسه؛ تم تجاهلها دون إرسالها إلى Gemini."
                   : "لقطة تعرض موقع دِرع نفسه؛ تم تجاهلها دون إرسالها إلى Gemini.",
@@ -1407,7 +1407,7 @@ export function GuardClient() {
               title: pick(lang, "1. Capture sur changement", "1. لقطة عند التغيّر"),
               text: pick(
                 lang,
-                "Les images identiques sont ignorées, ainsi que l'alerte de Dir3 elle-même. Si un autre contenu dangereux apparaît, il est analysé au lieu d'ignorer toute la capture.",
+                "Les images identiques sont ignorées, ainsi que l'alerte émise par Bouclier. Si un autre contenu dangereux apparaît, il est analysé au lieu d'ignorer toute la capture.",
                 "نلتقط الشاشة دوريًا، ونتجاهل اللقطات المتطابقة وتنبيه دِرع نفسه. وإذا ظهر محتوى خطر آخر على الشاشة، نتحقق منه بدل تجاهل اللقطة كاملة.",
               ),
             },

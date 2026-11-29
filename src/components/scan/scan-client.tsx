@@ -232,14 +232,14 @@ export function ScanClient({
 
     const text = pick(
       lang,
-      `Dir3 : ${getVerdictLabel(result.verdict, "fr")} — ${result.domain}. Vérifiez tout lien avant de l'ouvrir.`,
+      `Bouclier : ${getVerdictLabel(result.verdict, "fr")} — ${result.domain}. Vérifiez tout lien avant de l'ouvrir.`,
       `دِرع: ${getVerdictLabel(result.verdict, "ar")} — ${result.domain}. افحص أي رابط قبل فتحه.`,
     );
 
     try {
       if (navigator.share) {
         await navigator.share({
-          title: pick(lang, "Dir3", "دِرع"),
+          title: pick(lang, "Bouclier", "دِرع"),
           text,
           url: window.location.href,
         });
@@ -358,7 +358,7 @@ export function ScanClient({
         <p className="mt-3 text-[11px] leading-6 text-slate-500">
           {pick(
             lang,
-            "Astuce : installez Dir3, puis partagez un lien depuis WhatsApp, Telegram ou SMS pour l'analyser en un geste.",
+            "Astuce : installez Bouclier, puis partagez un lien depuis WhatsApp, Telegram ou SMS pour l'analyser en un geste.",
             "نصيحة: ثبّت دِرع، ثم شارك رابطًا من واتساب أو تيليجرام أو الرسائل لفحصه بضغطة واحدة.",
           )}
         </p>
@@ -367,7 +367,7 @@ export function ScanClient({
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" />
           {pick(
             lang,
-            "Dir3 inspecte le site depuis son serveur isolé (DNS, registre, certificats, contenu et sources publiques). Aucune URL complète n'est enregistrée ; n'analysez pas de liens contenant des jetons privés.",
+            "Bouclier inspecte le site depuis son serveur isolé (DNS, registre, certificats, contenu et sources publiques). Aucune URL complète n'est enregistrée ; n'analysez pas de liens contenant des jetons privés.",
             "نفتح الموقع حيًا من خادم دِرع ونفحص DNS والسجل والشهادات والمحتوى ومصادر تهديد عامة. لا نحفظ الرابط كاملًا، ولا تفحص روابط تحتوي رموز دخول أو بيانات شخصية.",
           )}
         </p>

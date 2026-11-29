@@ -14,10 +14,10 @@ import { getServerLang } from "@/lib/i18n-server";
 export async function generateMetadata(): Promise<Metadata> {
   const lang = await getServerLang();
   return {
-    title: pick(lang, "À propos de Dir3", "عن دِرع"),
+    title: pick(lang, "À propos de Bouclier", "عن دِرع"),
     description: pick(
       lang,
-      "Dir3 est une initiative éducative bilingue pour la sécurité numérique des jeunes et des familles : analyser, comprendre, protéger.",
+      "Bouclier est une initiative éducative bilingue pour la sécurité numérique des jeunes et des familles : analyser, comprendre, protéger.",
       "دِرع مبادرة تعليمية لتعليم الأمان الرقمي للشباب والأسر: افحص، افهم، احمِ.",
     ),
   };
@@ -33,7 +33,7 @@ export default async function AboutPage() {
         title={pick(lang, "Un bouclier simple… avant le clic.", "درع صغير… قبل الضغطة.")}
         description={pick(
           lang,
-          "Dir3 est un outil éducatif indépendant qui aide les jeunes et les familles à prendre une décision éclairée avant d'ouvrir un lien ou de partager un code.",
+          "Bouclier est un outil éducatif indépendant qui aide les jeunes et les familles à prendre une décision éclairée avant d'ouvrir un lien ou de partager un code.",
           "دِرع منتج تعليمي مستقل يساعد الشباب والأسر على اتخاذ قرار آمن قبل فتح رابط أو مشاركة رمز. ليس تطبيقًا أمنيًا معقدًا، ولا جهة رسمية.",
         )}
       />
@@ -41,7 +41,7 @@ export default async function AboutPage() {
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <h2 className="text-lg font-bold text-ink">
-            {pick(lang, "Pourquoi Dir3 existe ?", "لماذا وُجد دِرع؟")}
+            {pick(lang, "Pourquoi Bouclier existe-t-il ?", "لماذا وُجد دِرع؟")}
           </h2>
           <div className="mt-3 space-y-3 text-sm leading-8 text-slate-600">
             <p>
@@ -54,7 +54,7 @@ export default async function AboutPage() {
             <p>
               {pick(
                 lang,
-                "Dir3 relie la vérification pratique à l'apprentissage : une analyse immédiate, des raisons compréhensibles, puis une leçon courte ou un plan Secours adapté.",
+                "Bouclier relie la vérification pratique à l'apprentissage : une analyse immédiate, des raisons compréhensibles, puis une leçon courte ou un plan Secours adapté.",
                 "دِرع يعالج الفجوة بين المعرفة والتصرف: يعطي نتيجة سريعة، يشرح السبب، ثم يربط الحالة بدرس قصير أو خطة إنقاذ. الهدف أن يفهم المستخدم لا أن يخاف.",
               )}
             </p>
@@ -170,7 +170,7 @@ export default async function AboutPage() {
         <section className="mt-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
             <Users className="h-5 w-5 text-brand-700" />
-            {pick(lang, "À qui s'adresse Dir3 ?", "لمن صُمم دِرع؟")}
+            {pick(lang, "À qui s'adresse Bouclier ?", "لمن صُمم دِرع؟")}
           </h2>
           <p className="mt-2 text-sm leading-8 text-slate-600">
             {pick(
@@ -188,7 +188,7 @@ export default async function AboutPage() {
           <p className="mt-2 text-sm leading-7 text-slate-600">
             {pick(
               lang,
-              "Dir3 évolue en continu. Si vous constatez une erreur d'analyse ou souhaitez suggérer une amélioration, consultez aussi notre politique de confidentialité.",
+              "Bouclier évolue en continu. Si vous constatez une erreur d'analyse ou souhaitez suggérer une amélioration, consultez aussi notre politique de confidentialité.",
               "نطوّر دِرع باستمرار. إذا لاحظت خطأ في نتيجة فحص أو لديك اقتراح تحسين، يسعدنا تواصلك.",
             )}
           </p>

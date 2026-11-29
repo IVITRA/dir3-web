@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: pick(lang, "Confidentialité", "الخصوصية"),
     description: pick(
       lang,
-      "Comment Dir3 traite vos requêtes : ce qui est vérifié, ce qui reste local et ce qui n'est jamais stocké.",
+      "Comment Bouclier traite vos requêtes : ce qui est vérifié, ce qui reste local et ce qui n'est jamais stocké.",
       "كيف يتعامل دِرع مع بياناتك: ماذا نرسل، ماذا نحفظ، وما لا نفعله.",
     ),
   };
@@ -43,7 +43,7 @@ export default async function PrivacyPage() {
       title: pick(lang, "Lien inspecté à distance", "الرابط يُفحص حيًا"),
       body: pick(
         lang,
-        "Lorsque vous lancez une analyse, le serveur Dir3 interroge le lien de manière isolée et consulte le nom de domaine auprès de sources publiques (DNS, RDAP, Wayback, CertSpotter, Google, OTX, RIPEstat). Votre navigateur n'ouvre pas la page cible.",
+        "Lorsque vous lancez une analyse, le serveur Bouclier interroge le lien de manière isolée et consulte le nom de domaine auprès de sources publiques (DNS, RDAP, Wayback, CertSpotter, Google, OTX, RIPEstat). Votre navigateur n'ouvre pas la page cible.",
         "عند الضغط على «افحص»، يفتح خادم دِرع الرابط في بيئة معزولة لقراءة الصفحة والشهادة والتحويلات، ويُرسل اسم النطاق إلى مصادر عامة (DNS وRDAP وWayback وCertSpotter وGoogle وOTX وRIPEstat). لا يُفتح الرابط في متصفحك.",
       ),
     },
@@ -87,7 +87,7 @@ export default async function PrivacyPage() {
         )}
         description={pick(
           lang,
-          "Conçu pour les jeunes et les familles, Dir3 applique la minimisation des données dès sa conception.",
+          "Conçu pour les jeunes et les familles, Bouclier applique la minimisation des données dès sa conception.",
           "دِرع موجّه للشباب والأسر، لذلك بنينا الحد الأدنى من جمع البيانات من البداية — لا كإعداد اختياري.",
         )}
       />
@@ -127,7 +127,7 @@ export default async function PrivacyPage() {
               <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
               {pick(
                 lang,
-                "Lorsque la Protection d'écran transmet une capture suspecte à Gemini (Google), ce traitement suit les conditions de Google ; Dir3 ne conserve pas l'image.",
+                "Lorsque la Protection d'écran transmet une capture suspecte à Gemini (Google), ce traitement suit les conditions de Google ; Bouclier ne conserve pas l'image.",
                 "عند تفعيل «حماية الشاشة»، تُرسل اللقطات المشتبه بها فقط إلى Gemini (Google) لتحليل السياق، ولا نحتفظ نحن باللقطات.",
               )}
             </li>
@@ -191,7 +191,7 @@ export default async function PrivacyPage() {
           href="/about"
           className="mt-6 inline-flex items-center gap-1.5 text-sm font-bold text-brand-700 hover:underline"
         >
-          {pick(lang, "À propos de Dir3", "عن دِرع")}
+          {pick(lang, "À propos de Bouclier", "عن دِرع")}
           <ArrowRight className="h-4 w-4 rtl:rotate-180" />
         </Link>
       </div>

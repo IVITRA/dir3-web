@@ -34,7 +34,7 @@ export default async function HomePage() {
       title: pick(lang, "Collez le lien", "الصق الرابط"),
       text: pick(
         lang,
-        "Un lien reçu par SMS, messagerie ou QR code. Ne l'ouvrez pas : Dir3 l'examine depuis son serveur.",
+        "Un lien reçu par SMS, messagerie ou QR code. Ne l'ouvrez pas : Bouclier l'examine depuis son serveur.",
         "رابط من رسالة أو منشور أو رمز QR. لا تفتحه — دِرع يفحصه بدلًا عنك.",
       ),
     },
@@ -265,7 +265,7 @@ export default async function HomePage() {
                 <p className="mt-1 text-[11px] leading-6 text-brand-900/80">
                   {pick(
                     lang,
-                    "Dir3 explique les signaux techniques et le niveau de confiance observé, sans jamais promettre une sécurité absolue.",
+                    "Bouclier explique les signaux techniques et le niveau de confiance observé, sans jamais promettre une sécurité absolue.",
                     "يعرض دِرع الأدلة الحية ومستوى الثقة بوضوح، دون ادعاء أن أي رابط آمن بالكامل.",
                   )}
                 </p>
@@ -346,7 +346,7 @@ export default async function HomePage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-2xl">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">
-                {pick(lang, "Boîte à outils Dir3", "ماذا تجد في دِرع")}
+                {pick(lang, "Boîte à outils Bouclier", "ماذا تجد في دِرع")}
               </p>
               <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
                 {pick(

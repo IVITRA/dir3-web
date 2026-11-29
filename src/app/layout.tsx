@@ -28,15 +28,15 @@ export async function generateMetadata(): Promise<Metadata> {
   const lang = await getServerLang();
   const title = pick(
     lang,
-    "Dir3 — Analyser, comprendre, protéger",
+    "Bouclier — Analyser, comprendre, protéger",
     "دِرع — افحص، افهم، احمِ",
   );
   const description = pick(
     lang,
-    "Dir3 analyse les liens suspects en direct, explique clairement les indices de risque et vous aide à sécuriser vos comptes.",
+    "Bouclier analyse les liens suspects en direct, explique clairement les indices de risque et vous aide à sécuriser vos comptes.",
     "دِرع تطبيق يفحص الروابط والرسائل، يشرح أسباب الخطر، ويعلّمك كيف تحمي حساباتك.",
   );
-  const brandName = pick(lang, "Dir3", "دِرع");
+  const brandName = pick(lang, "Bouclier", "دِرع");
 
   return {
     metadataBase: new URL(siteUrl),
@@ -54,7 +54,7 @@ export async function generateMetadata(): Promise<Metadata> {
       "sécurité en ligne",
       "فحص الروابط",
       "التصيد الاحتيالي",
-      "Dir3",
+      "Bouclier",
       "دِرع",
     ],
     authors: [{ name: brandName }],

@@ -238,7 +238,7 @@ function buildSteps(incident: Incident, account: Account, lang: Lang): RescueSte
         ),
         detail: pick(
           lang,
-          "Collez le lien dans Dir3 pour vérifier le domaine et comprendre les signaux techniques.",
+          "Collez le lien dans Bouclier pour vérifier le domaine et comprendre les signaux techniques.",
           "الصقه في دِرع بدون فتحه. ستحصل على أسباب واضحة تساعدك على فهم ما حدث.",
         ),
         when: "now",
@@ -529,7 +529,7 @@ export function RescueWizard() {
       )
       .join("\n\n");
 
-    const header = pick(lang, "Plan Secours Dir3", "خطة دِرع للإنقاذ");
+    const header = pick(lang, "Plan Secours Bouclier", "خطة دِرع للإنقاذ");
 
     try {
       await navigator.clipboard.writeText(`${header}\n\n${text}`);
@@ -827,7 +827,7 @@ export function RescueWizard() {
         <p className="mt-3 text-[11px] leading-6 text-amber-900/75">
           {pick(
             lang,
-            "Dir3 est une initiative éducative indépendante et ne remplace pas les services officiels de votre pays.",
+            "Bouclier est une initiative éducative indépendante et ne remplace pas les services officiels de votre pays.",
             "دِرع مبادرة تعليمية مستقلة وليست جهة حكومية؛ تحقق دائمًا من القنوات الرسمية في بلدك.",
           )}
         </p>

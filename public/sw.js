@@ -1,4 +1,4 @@
-const CACHE = "dir3-v5";
+const CACHE = "dir3-v6";
 const PRECACHE = [
   "/",
   "/learn",

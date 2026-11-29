@@ -39,7 +39,7 @@ export function InstallAppButton() {
     return (
       <span className="inline-flex items-center gap-2 rounded-xl bg-brand-50 px-3.5 py-2 text-xs font-semibold text-brand-700">
         <Download className="h-4 w-4" />
-        {pick(lang, "Dir3 installé sur votre appareil", "دِرع مثبّت على جهازك")}
+        {pick(lang, "Bouclier installé sur votre appareil", "دِرع مثبّت على جهازك")}
       </span>
     );
   }

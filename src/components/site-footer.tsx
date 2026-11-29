@@ -32,7 +32,7 @@ export function SiteFooter() {
             <p className="mt-4 max-w-md text-sm leading-7 text-slate-600">
               {pick(
                 lang,
-                "Dir3 aide les jeunes et les familles à vérifier les liens suspects, comprendre les indices de risque et réagir calmement avant de tomber dans le piège.",
+                "Bouclier aide les jeunes et les familles à vérifier les liens suspects, comprendre les indices de risque et réagir calmement avant de tomber dans le piège.",
                 "دِرع يعلّم الشباب والأسر كيف يفحصون الروابط، يفهمون أسباب الخطر، ويتصرفون بهدوء قبل الوقوع في الاحتيال.",
               )}
             </p>
@@ -114,7 +114,7 @@ export function SiteFooter() {
           <p>
             {pick(
               lang,
-              "© 2026 Dir3. Initiative éducative indépendante.",
+              "© 2026 Bouclier. Initiative éducative indépendante.",
               "© 2026 دِرع. مبادرة تعليمية مستقلة.",
             )}
           </p>

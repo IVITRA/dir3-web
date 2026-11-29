@@ -61,7 +61,7 @@ const lessonsFr: Lesson[] = [
         ],
         tips: [
           "Enregistrez les sites officiels de vos services importants dans vos favoris.",
-          "Analysez tout lien douteux avec Dir3 avant de l'ouvrir.",
+          "Analysez tout lien douteux avec Bouclier avant de l'ouvrir.",
         ],
       },
     ],

@@ -112,7 +112,7 @@ const alertsFr: ScamAlert[] = [
       "Paiement demandé uniquement par virement direct.",
     ],
     action:
-      "Analysez le lien sur Dir3, vérifiez les avis indépendants et privilégiez les moyens de paiement offrant une protection acheteur.",
+      "Analysez le lien sur Bouclier, vérifiez les avis indépendants et privilégiez les moyens de paiement offrant une protection acheteur.",
     lessonSlug: "read-the-domain",
   },
   {
