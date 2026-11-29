@@ -1,12 +1,15 @@
 import { normalizeForMatch } from "./heuristics";
 
 /**
- * لقطات موقع دِرع نفسه ليست محتوى خارجيًا يستحق التحليل.
- * عند مشاركة الشاشة كاملة قد تظهر صفحة دِرع أو تنبيهه الأحمر،
- * فيقرأ OCR نصوصًا أمنية من الموقع نفسه ويعيد التنبيه بلا سبب.
- * نتجاهل اللقطة إذا رأينا نطاق دِرع، أو اجتمعت فيها علامات واضحة
- * من واجهة الموقع. نطابق العلامات بعد حذف المسافات لأن OCR يدمج
- * الكلمات العربية أحيانًا.
+ * لقطات موقع دِرع نفسه أو تنبيهه الأحمر ليست محتوى خارجيًا يستحق التحليل.
+ *
+ * لا نعتمد على عبارات الصفحة العادية مثل «شارك شاشتك» أو «المراقبة
+ * المباشرة»، لأن واجهة دِرع قد تكون ظاهرة على الشاشة بجانب نافذة أخرى.
+ * الاعتماد عليها كان يجعل كل لقطة تُتجاهل لمجرد أن صفحة دِرع مرئية.
+ *
+ * نعتمد فقط على إشارتين قويتين:
+ *  - نطاق دِرع نفسه (عند مشاركة الشاشة كاملة مع شريط العنوان).
+ *  - عبارات نافذة التنبيه الحمراء، التي لا تظهر إلا بعد رصد خطر.
  */
 
 const OWN_HOSTS = [
@@ -16,38 +19,6 @@ const OWN_HOSTS = [
   "dir3.vercel.app",
   "localhost:3000",
   "127.0.0.1:3000",
-];
-
-/**
- * مجموعات علامات من أقسام مختلفة في واجهة دِرع.
- * نطلب ثلاث مجموعات مختلفة، لا ثلاث عبارات من القسم نفسه.
- */
-const MARKER_GROUPS: string[][] = [
-  [
-    "شارك شاشتك",
-    "دِرع يشاهد معك",
-    "شارك نافذة أو شاشة كاملة",
-  ],
-  [
-    "فحص محلي",
-    "لا تُحفظ اللقطات",
-    "لا اللقطات",
-    "ميزة تجريبية",
-    "قد تخطئ · راجع دائمًا",
-  ],
-  [
-    "المراقبة المباشرة",
-    "ملخص الجلسة",
-    "آخر اللقطات",
-    "الفاصل بين اللقطات",
-    "الحساسية المحلية",
-  ],
-  [
-    "حماية الشاشة | دِرع",
-    "دِرع — الرئيسية",
-    "افحص رابطًا",
-    "DIR3",
-  ],
 ];
 
 /** عبارات لا تظهر إلا في نافذة التنبيه الحمراء الخاصة بدِرع. */
@@ -60,34 +31,39 @@ const OVERLAY_MARKERS = [
   "كتم 5 دقائق",
 ];
 
+export type OwnSiteReason = "host" | "overlay";
+
 function compact(value: string): string {
   // نحذف المسافات وعلامات الترقيم لأن OCR يغيّرها كثيرًا،
   // فتبقى الحروف والأرقام وحدها هي ما نطابقه.
   return normalizeForMatch(value).replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
-export function isOwnSiteText(raw: string): boolean {
+/**
+ * يعيد سبب اعتبار النص من موقع دِرع، أو null إن كان نصًا خارجيًا.
+ * نفحص التنبيه أولًا لأنه أقوى من مجرد ظهور النطاق.
+ */
+export function detectOwnSite(raw: string): OwnSiteReason | null {
   const text = normalizeForMatch(raw);
-  if (!text) return false;
+  if (!text) return null;
 
   const compactText = compact(text);
+
+  const overlayHits = OVERLAY_MARKERS.filter((marker) =>
+    compactText.includes(compact(marker)),
+  ).length;
+
+  if (overlayHits >= 2) return "overlay";
 
   const hasOwnHost =
     OWN_HOSTS.some(
       (host) => text.includes(host) || compactText.includes(compact(host)),
     ) || /dir3web[a-z0-9]*vercelapp/.test(compactText);
 
-  if (hasOwnHost) return true;
+  return hasOwnHost ? "host" : null;
+}
 
-  const groups = MARKER_GROUPS.filter((group) =>
-    group.some((marker) => compactText.includes(compact(marker))),
-  ).length;
-
-  if (groups >= 3) return true;
-
-  const overlayHits = OVERLAY_MARKERS.filter((marker) =>
-    compactText.includes(compact(marker)),
-  ).length;
-
-  return overlayHits >= 2;
+/** للتوافق مع أي استدعاء قديم. */
+export function isOwnSiteText(raw: string): boolean {
+  return detectOwnSite(raw) !== null;
 }

@@ -25,7 +25,7 @@ import {
 import { AlertOverlay } from "./alert-overlay";
 import { captureVideoFrame, signatureDistance } from "@/lib/guard/frame";
 import { analyzeLocally } from "@/lib/guard/heuristics";
-import { isOwnSiteText } from "@/lib/guard/self-site";
+import { detectOwnSite } from "@/lib/guard/self-site";
 import {
   recognizeFrame,
   setOcrProgressListener,
@@ -169,6 +169,7 @@ export function GuardClient() {
   const lastGeminiAtRef = useRef(0);
   const lastAlertSignatureRef = useRef<string | null>(null);
   const lastAlertAtRef = useRef(0);
+  const lastIgnoredAtRef = useRef(0);
   const lastRiskRef = useRef<GuardAlert | null>(null);
   const repeatTimerRef = useRef<number | null>(null);
   const repeatCountRef = useRef(0);
@@ -610,30 +611,40 @@ export function GuardClient() {
         setOcrProgress(1);
         setOcrConfidence(Math.round(confidence));
 
-        if (isOwnSiteText(text)) {
-          setStats((previous) => ({
-            ...previous,
-            localChecks: previous.localChecks + 1,
-          }));
-          addActivity({
-            score: 0,
-            signals: [],
-            status: "ignored",
-            note: "لقطة تعرض موقع دِرع نفسه؛ تم تجاهلها دون إرسالها إلى Gemini.",
-          });
-          schedule();
-          return;
-        }
-
         const local = analyzeLocally(text, confidence);
-        const shouldCheck =
-          local.shouldEscalate ||
-          (sensitivity === "strict" && local.score >= 20 && local.signals.length > 0);
+        const ownSite = detectOwnSite(text);
 
         setStats((previous) => ({
           ...previous,
           localChecks: previous.localChecks + 1,
         }));
+
+        // نتجاهل تنبيه دِرع دائمًا. ونصفّي صفحة دِرع فقط إذا لم يكن
+        // معها محتوى خطر قوي؛ فقد تكون ظاهرة بجانب نافذة احتيال.
+        if (
+          ownSite === "overlay" ||
+          (ownSite === "host" && !local.shouldEscalate)
+        ) {
+          // لا نضيف سجلًا كل ثانية لنفس الشاشة؛ يكفي تنبيه واحد كل 15 ثانية.
+          if (Date.now() - lastIgnoredAtRef.current > 15_000) {
+            lastIgnoredAtRef.current = Date.now();
+            addActivity({
+              score: 0,
+              signals: [],
+              status: "ignored",
+              note:
+                ownSite === "overlay"
+                  ? "لقطة تعرض تنبيه دِرع نفسه؛ تم تجاهلها دون إرسالها إلى Gemini."
+                  : "لقطة تعرض موقع دِرع نفسه؛ تم تجاهلها دون إرسالها إلى Gemini.",
+            });
+          }
+          schedule();
+          return;
+        }
+
+        const shouldCheck =
+          local.shouldEscalate ||
+          (sensitivity === "strict" && local.score >= 20 && local.signals.length > 0);
 
         const signalLabels = local.signals.map((signal) => signal.phrase);
 
@@ -1170,7 +1181,7 @@ export function GuardClient() {
             {
               icon: Eye,
               title: "1. لقطة عند التغيّر",
-              text: "نلتقط الشاشة كل بضع ثوانٍ، ونتجاهل اللقطات المتطابقة. وإذا كانت الشاشة تعرض موقع دِرع نفسه، نتجاهل اللقطة دون تحليل.",
+              text: "نلتقط الشاشة كل بضع ثوانٍ، ونتجاهل اللقطات المتطابقة وتنبيه دِرع نفسه. وإذا ظهر محتوى خطر آخر على الشاشة، نتحقق منه بدل تجاهل اللقطة كاملة.",
             },
             {
               icon: Cpu,
